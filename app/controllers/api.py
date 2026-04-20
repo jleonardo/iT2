@@ -21,6 +21,7 @@ from app.schemas.dtos import (
     TranslationModelList,
     VideoComparisonEntry,
     VideoDescriptionResponse,
+    VisionModelList,
 )
 
 router = APIRouter(prefix="/api", tags=["api"])
@@ -87,6 +88,12 @@ def translation_models(request: Request) -> TranslationModelList:
     return TranslationModelList(models=services.translator.available_models())
 
 
+@router.get("/vision-models", response_model=VisionModelList)
+def vision_models(request: Request) -> VisionModelList:
+    services = request.app.state.services
+    return VisionModelList(models=services.moondream.available_models())
+
+
 @router.post("/describe-image", response_model=ImageDescriptionResponse)
 def describe_image(
     request: Request,
@@ -95,6 +102,7 @@ def describe_image(
     max_tokens: int = Form(128, ge=16, le=1024),
     caption_length: str = Form("normal"),
     translation_model: str = Form("opus_mt"),
+    visual_model: str = Form(settings.default_visual_model),
     compute_device: str = Form("mps"),
     reference_text: str | None = Form(default=None),
 ) -> ImageDescriptionResponse:
@@ -106,6 +114,7 @@ def describe_image(
             "max_tokens": max_tokens,
             "caption_length": caption_length,
             "translation_model": translation_model,
+            "visual_model": visual_model,
             "compute_device": compute_device,
             "reference_text": reference_text,
         },
@@ -119,6 +128,8 @@ def describe_image(
         raise HTTPException(status_code=400, detail="compute_device debe ser 'mps' o 'cpu'.")
 
     services = request.app.state.services
+    if visual_model not in services.moondream.available_models():
+        raise HTTPException(status_code=400, detail=f"visual_model no soportado: {visual_model}.")
 
     try:
         pil_image = Image.open(image.file)
@@ -128,8 +139,10 @@ def describe_image(
             temperature=temperature,
             max_tokens=max_tokens,
             length=caption_length,
+            model_name=visual_model,
         )
         inference_seconds = round(time.perf_counter() - t0, 3)
+        vision_backend = services.moondream.backend_for_model(visual_model)
         description_es = services.translator.translate(description_en, model_name=translation_model)
         audio_url = _safe_audio_url(services, description_es, f"image-{caption_length}")
 
@@ -138,6 +151,8 @@ def describe_image(
             metrics = services.metrics.evaluate(description_es, reference_text, device=compute_device)
 
         response_model = ImageDescriptionResponse(
+            visual_model=visual_model,
+            vision_backend=vision_backend,
             description_en=description_en,
             description_es=description_es,
             audio_url=audio_url,
@@ -166,6 +181,7 @@ def describe_video(
     scene_threshold: float = Form(0.35, ge=0.0, le=1.0),
     sample_fps: float = Form(1.0, ge=0.2, le=5.0),
     translation_model: str = Form("opus_mt"),
+    visual_model: str = Form(settings.default_visual_model),
     compute_device: str = Form("mps"),
     reference_text: str | None = Form(default=None),
 ) -> VideoDescriptionResponse:
@@ -179,6 +195,7 @@ def describe_video(
             "scene_threshold": scene_threshold,
             "sample_fps": sample_fps,
             "translation_model": translation_model,
+            "visual_model": visual_model,
             "compute_device": compute_device,
             "reference_text": reference_text,
         },
@@ -191,6 +208,8 @@ def describe_video(
         raise HTTPException(status_code=400, detail="compute_device debe ser 'mps' o 'cpu'.")
 
     services = request.app.state.services
+    if visual_model not in services.moondream.available_models():
+        raise HTTPException(status_code=400, detail=f"visual_model no soportado: {visual_model}.")
     temp_path = _save_upload_temp(video)
 
     t0 = time.perf_counter()
@@ -203,8 +222,10 @@ def describe_video(
             max_tokens=max_tokens,
             caption_length=caption_length,
             translation_model=translation_model,
+            visual_model=visual_model,
         )
         total_inference_seconds = round(time.perf_counter() - t0, 3)
+        vision_backend = services.moondream.backend_for_model(visual_model)
 
         metrics = None
         if reference_text:
@@ -216,6 +237,8 @@ def describe_video(
         audio_url = _safe_audio_url(services, generated_video_text, f"video-{caption_length}")
 
         response_model = VideoDescriptionResponse(
+            visual_model=visual_model,
+            vision_backend=vision_backend,
             video_duration_seconds=result.duration_seconds,
             scene_count=len(result.scenes),
             scenes=result.scenes,
@@ -275,6 +298,7 @@ def compare_image(
     temperature: float = Form(0.2, ge=0.0, le=2.0),
     max_tokens: int = Form(128, ge=16, le=1024),
     translation_model: str = Form("opus_mt"),
+    visual_model: str = Form(settings.default_visual_model),
     compute_device: str = Form("mps"),
     reference_text: str | None = Form(default=None),
     lengths: str = Form("short,normal,long"),
@@ -286,6 +310,7 @@ def compare_image(
             "temperature": temperature,
             "max_tokens": max_tokens,
             "translation_model": translation_model,
+            "visual_model": visual_model,
             "compute_device": compute_device,
             "reference_text": reference_text,
             "lengths": lengths,
@@ -298,6 +323,8 @@ def compare_image(
         raise HTTPException(status_code=400, detail="compute_device debe ser 'mps' o 'cpu'.")
 
     services = request.app.state.services
+    if visual_model not in services.moondream.available_models():
+        raise HTTPException(status_code=400, detail=f"visual_model no soportado: {visual_model}.")
 
     try:
         pil_image = Image.open(image.file).convert("RGB")
@@ -305,7 +332,8 @@ def compare_image(
         _append_log({**request_info, "status": "error", "error": str(exc)})
         raise HTTPException(status_code=400, detail=f"No se pudo abrir la imagen: {exc}") from exc
 
-    persons_detected = services.moondream.detect_objects(pil_image, "person")
+    persons_detected = services.moondream.detect_objects_with_model(pil_image, "person", model_name=visual_model)
+    vision_backend = services.moondream.backend_for_model(visual_model)
 
     comparisons: list[ComparisonEntry] = []
     try:
@@ -316,6 +344,7 @@ def compare_image(
                 temperature=temperature,
                 max_tokens=max_tokens,
                 length=length,
+                model_name=visual_model,
             )
             inference_seconds = round(time.perf_counter() - t0, 3)
             desc_es = services.translator.translate(desc_en, model_name=translation_model)
@@ -340,6 +369,8 @@ def compare_image(
             )
 
         response_model = CompareImageResponse(
+            visual_model=visual_model,
+            vision_backend=vision_backend,
             comparisons=comparisons,
             translation_model=translation_model,
             compute_device=compute_device,
@@ -360,6 +391,7 @@ def compare_video(
     scene_threshold: float = Form(0.35, ge=0.0, le=1.0),
     sample_fps: float = Form(1.0, ge=0.2, le=5.0),
     translation_model: str = Form("opus_mt"),
+    visual_model: str = Form(settings.default_visual_model),
     compute_device: str = Form("mps"),
     reference_text: str | None = Form(default=None),
     lengths: str = Form("short,normal,long"),
@@ -373,6 +405,7 @@ def compare_video(
             "scene_threshold": scene_threshold,
             "sample_fps": sample_fps,
             "translation_model": translation_model,
+            "visual_model": visual_model,
             "compute_device": compute_device,
             "reference_text": reference_text,
             "lengths": lengths,
@@ -386,9 +419,12 @@ def compare_video(
         raise HTTPException(status_code=400, detail="compute_device debe ser 'mps' o 'cpu'.")
 
     services = request.app.state.services
+    if visual_model not in services.moondream.available_models():
+        raise HTTPException(status_code=400, detail=f"visual_model no soportado: {visual_model}.")
     temp_path = _save_upload_temp(video)
     comparisons: list[VideoComparisonEntry] = []
     video_duration_seconds = 0.0
+    vision_backend = services.moondream.backend_for_model(visual_model)
 
     try:
         for length in _parse_lengths(lengths):
@@ -401,6 +437,7 @@ def compare_video(
                 max_tokens=max_tokens,
                 caption_length=length,
                 translation_model=translation_model,
+                visual_model=visual_model,
             )
             inference_seconds = round(time.perf_counter() - t0, 3)
             video_duration_seconds = result.duration_seconds
@@ -426,6 +463,8 @@ def compare_video(
             )
 
         response_model = CompareVideoResponse(
+            visual_model=visual_model,
+            vision_backend=vision_backend,
             video_duration_seconds=video_duration_seconds,
             comparisons=comparisons,
             translation_model=translation_model,

@@ -33,6 +33,10 @@ def main() -> None:
 
     moondream_hf_dir = models_dir / "moondream2-hf"
     moondream_mlx_dir = models_dir / "moondream2-mlx"
+    llava_hf_dir = models_dir / "llava-v1.5-7b-hf"
+    llava_mlx_dir = models_dir / "llava-v1.5-7b-mlx"
+    qwen2_vl_hf_dir = models_dir / "qwen2-vl-2b-hf"
+    qwen2_vl_mlx_dir = models_dir / "qwen2-vl-2b-mlx"
     opus_dir = models_dir / "translation-opus-en-es"
     nllb_dir = models_dir / "translation-nllb-en-es"
     bertscore_dir = models_dir / "bertscore-model"
@@ -40,13 +44,17 @@ def main() -> None:
 
     # 1) Download source checkpoints once.
     download_model("vikhyatk/moondream2", moondream_hf_dir)
+    download_model("llava-hf/llava-1.5-7b-hf", llava_hf_dir)
+    download_model("Qwen/Qwen2-VL-2B-Instruct", qwen2_vl_hf_dir)
     download_model("Helsinki-NLP/opus-mt-en-es", opus_dir)
     download_model("facebook/nllb-200-distilled-600M", nllb_dir)
     download_model("bert-base-multilingual-cased", bertscore_dir)
     download_model("sentence-transformers/all-MiniLM-L6-v2", semascore_dir)
 
-    # 2) Convert Moondream HF checkpoint to MLX format.
+    # 2) Convert Moondream/LLaVA HF checkpoints to MLX format when available.
     conversion_ready = moondream_mlx_dir.exists()
+    llava_conversion_ready = llava_mlx_dir.exists()
+    qwen2_vl_conversion_ready = qwen2_vl_mlx_dir.exists()
     if not args.skip_convert:
         # Depending on mlx-vlm version, this command may be available as module or CLI.
         # Keep this command in sync with your installed mlx-vlm docs.
@@ -67,10 +75,44 @@ def main() -> None:
             print(f"[warn] No se pudo convertir Moondream a MLX: {exc}")
             print("[warn] El proyecto seguira funcionando con el backend local de transformers.")
 
-    if conversion_ready:
-        print("[done] Models prepared. MLX and HF backends are available offline.")
+        try:
+            run_cmd(
+                [
+                    "python",
+                    "-m",
+                    "mlx_vlm.convert",
+                    "--hf-path",
+                    str(llava_hf_dir),
+                    "--mlx-path",
+                    str(llava_mlx_dir),
+                ]
+            )
+            llava_conversion_ready = True
+        except subprocess.CalledProcessError as exc:
+            print(f"[warn] No se pudo convertir LLaVA 1.5 7B a MLX: {exc}")
+            print("[warn] LLaVA seguira disponible via backend transformers si el checkpoint HF existe.")
+
+        try:
+            run_cmd(
+                [
+                    "python",
+                    "-m",
+                    "mlx_vlm.convert",
+                    "--hf-path",
+                    str(qwen2_vl_hf_dir),
+                    "--mlx-path",
+                    str(qwen2_vl_mlx_dir),
+                ]
+            )
+            qwen2_vl_conversion_ready = True
+        except subprocess.CalledProcessError as exc:
+            print(f"[warn] No se pudo convertir Qwen2-VL 2B a MLX: {exc}")
+            print("[warn] Qwen2-VL seguira disponible via backend transformers en MPS/CPU.")
+
+    if conversion_ready and llava_conversion_ready and qwen2_vl_conversion_ready:
+        print("[done] Models prepared. MLX and HF backends are available offline for Moondream, LLaVA and Qwen2-VL.")
     else:
-        print("[done] Models prepared. HF backend is available offline; MLX conversion was skipped or failed.")
+        print("[done] Models prepared. HF backend is available offline; one or more MLX conversions were skipped or failed.")
 
 
 if __name__ == "__main__":

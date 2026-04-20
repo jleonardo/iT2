@@ -14,5 +14,9 @@ def home(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="index.html",
-        context={"translation_models": services.translator.available_models()},
+        context={
+            "translation_models": services.translator.available_models(),
+            "vision_models": services.moondream.available_models(),
+            "default_visual_model": services.settings.default_visual_model,
+        },
     )

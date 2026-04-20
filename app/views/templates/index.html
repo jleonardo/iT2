@@ -107,6 +107,13 @@
                         <option value="long">Larga</option>
                     </select>
                 </label>
+                <label>Modelo visual
+                    <select id="visual_model" name="visual_model">
+                        {% for model in vision_models %}
+                        <option value="{{ model }}" {% if model == default_visual_model %}selected{% endif %}>{{ model }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
                 <label>Modelo de traduccion
                     <select id="translation_model" name="translation_model">
                         {% for model in translation_models %}
@@ -263,7 +270,7 @@
         function renderDescribeImageResult(data) {
             const m = data.metrics;
             return `
-            <p class="compare-meta">Modelo: ${data.translation_model} | Dispositivo: ${data.compute_device} | Longitud: ${LENGTHS_LABEL[data.caption_length] || data.caption_length}</p>
+            <p class="compare-meta">Modelo visual: ${data.visual_model} (${data.vision_backend}) | Modelo traduccion: ${data.translation_model} | Dispositivo: ${data.compute_device} | Longitud: ${LENGTHS_LABEL[data.caption_length] || data.caption_length}</p>
             <div class="table-wrap">
             <table class="cmp-table">
                 <thead><tr>
@@ -296,7 +303,7 @@
                 </tr>`;
             }
             return `
-            <p class="compare-meta">Modelo: ${data.translation_model} | Dispositivo: ${data.compute_device} | Longitud: ${LENGTHS_LABEL[data.caption_length] || data.caption_length} | Duracion: ${data.video_duration_seconds}s | Escenas: ${data.scene_count}</p>
+            <p class="compare-meta">Modelo visual: ${data.visual_model} (${data.vision_backend}) | Modelo traduccion: ${data.translation_model} | Dispositivo: ${data.compute_device} | Longitud: ${LENGTHS_LABEL[data.caption_length] || data.caption_length} | Duracion: ${data.video_duration_seconds}s | Escenas: ${data.scene_count}</p>
             <div class="table-wrap">
             <table class="cmp-table">
                 <thead><tr>
@@ -409,7 +416,7 @@
             }
 
             return `
-            <p class="compare-meta">Modelo: ${data.translation_model} | Dispositivo metricas: ${data.compute_device}</p>
+            <p class="compare-meta">Modelo visual: ${data.visual_model} (${data.vision_backend}) | Modelo traduccion: ${data.translation_model} | Dispositivo metricas: ${data.compute_device}</p>
             <div class="table-wrap">
             <table class="cmp-table">
                 <thead>
@@ -461,7 +468,7 @@
             }
 
             return `
-            <p class="compare-meta">Modelo: ${data.translation_model} | Dispositivo metricas: ${data.compute_device} | Duracion video: ${data.video_duration_seconds}s</p>
+            <p class="compare-meta">Modelo visual: ${data.visual_model} (${data.vision_backend}) | Modelo traduccion: ${data.translation_model} | Dispositivo metricas: ${data.compute_device} | Duracion video: ${data.video_duration_seconds}s</p>
             <div class="table-wrap">
             <table class="cmp-table">
                 <thead>

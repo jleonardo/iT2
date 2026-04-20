@@ -17,6 +17,8 @@ class EvaluationScores(BaseModel):
 
 
 class ImageDescriptionResponse(BaseModel):
+    visual_model: str
+    vision_backend: str
     description_en: str
     description_es: str
     audio_url: str | None = None
@@ -30,6 +32,8 @@ class ImageDescriptionResponse(BaseModel):
 
 
 class VideoDescriptionResponse(BaseModel):
+    visual_model: str
+    vision_backend: str
     video_duration_seconds: float
     scene_count: int
     scenes: list[SceneDescription]
@@ -52,6 +56,10 @@ class TranslationModelList(BaseModel):
     models: list[str]
 
 
+class VisionModelList(BaseModel):
+    models: list[str]
+
+
 class ComparisonEntry(BaseModel):
     length: str
     description_en: str
@@ -65,6 +73,8 @@ class ComparisonEntry(BaseModel):
 
 
 class CompareImageResponse(BaseModel):
+    visual_model: str
+    vision_backend: str
     comparisons: list[ComparisonEntry]
     translation_model: str
     compute_device: str
@@ -83,6 +93,8 @@ class VideoComparisonEntry(BaseModel):
 
 
 class CompareVideoResponse(BaseModel):
+    visual_model: str
+    vision_backend: str
     video_duration_seconds: float
     comparisons: list[VideoComparisonEntry]
     translation_model: str

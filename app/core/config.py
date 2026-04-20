@@ -19,9 +19,13 @@ class Settings(BaseSettings):
 
     # Hugging Face checkpoint directory.
     moondream_hf_path: Path = model_root / "moondream2-hf"
+    llava_hf_path: Path = model_root / "llava-v1.5-7b-hf"
+    qwen2_vl_hf_path: Path = model_root / "qwen2-vl-2b-hf"
 
     # MLX VLM model directory (converted checkpoint).
     moondream_mlx_path: Path = model_root / "moondream2-mlx"
+    llava_mlx_path: Path = model_root / "llava-v1.5-7b-mlx"
+    qwen2_vl_mlx_path: Path = model_root / "qwen2-vl-2b-mlx"
 
     # Translation models (local paths).
     translation_opus_path: Path = model_root / "translation-opus-en-es"
@@ -33,6 +37,10 @@ class Settings(BaseSettings):
 
     model_backend: str = "auto"
     local_files_only: bool = True
+    auto_download_models: bool = True
+    auto_install_missing_deps: bool = False
+    default_visual_model: str = "moondream2"
+    llava_quantization: str = "none"
 
     max_video_seconds: int = 180
     default_temperature: float = 0.2
