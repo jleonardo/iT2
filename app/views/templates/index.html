@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Moondream2 Local API</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+    <main class="layout">
+        <section class="card upload-panel">
+            <h1>Moondream2 Local</h1>
+            <p class="subtitle">Descripcion de imagen/video en espanol con metricas semanticas.</p>
+
+            <div class="tabs">
+                <button id="tab-image" class="tab active" type="button">Imagen</button>
+                <button id="tab-video" class="tab" type="button">Video</button>
+                <button id="tab-compare" class="tab" type="button">Comparar</button>
+            </div>
+
+            <form id="image-form" class="form active" enctype="multipart/form-data" novalidate>
+                <label>Imagen (JPG/PNG)
+                    <input id="image-file" type="file" name="image" accept="image/jpeg,image/png" required />
+                </label>
+                <div id="preview-image" class="preview-box" aria-live="polite"></div>
+                <label>Referencia (opcional)
+                    <textarea name="reference_text" rows="3" placeholder="Texto de referencia en espanol..."></textarea>
+                </label>
+                <button type="submit">Describir imagen</button>
+            </form>
+
+            <form id="video-form" class="form" enctype="multipart/form-data" novalidate>
+                <label>Video (max 60s)
+                    <input id="video-file" type="file" name="video" accept="video/mp4,video/quicktime,video/x-msvideo,video/x-matroska" required />
+                </label>
+                <div id="preview-video" class="preview-box" aria-live="polite"></div>
+                <label>Referencia (opcional)
+                    <textarea name="reference_text" rows="3" placeholder="Resumen de referencia en espanol..."></textarea>
+                </label>
+                <button type="submit">Describir video</button>
+            </form>
+
+            <section id="compare-panel" class="form">
+                <div class="subtabs">
+                    <button id="compare-kind-image" class="tab active" type="button">Comparar imagen</button>
+                    <button id="compare-kind-video" class="tab" type="button">Comparar video</button>
+                </div>
+
+                <form id="compare-image-form" class="compare-form active" enctype="multipart/form-data" novalidate>
+                    <label>Imagen para comparar (JPG/PNG)
+                        <input id="compare-image-file" type="file" name="image" accept="image/jpeg,image/png" required />
+                    </label>
+                    <div class="inline-actions">
+                        <button id="capture-screen" class="ghost-btn" type="button">Capturar pantalla</button>
+                    </div>
+                    <div id="preview-compare-image" class="preview-box" aria-live="polite"></div>
+                    <fieldset class="lengths-fieldset">
+                        <legend>Longitudes a comparar</legend>
+                        <label class="check-label"><input class="img-len-check" type="checkbox" value="short" checked> Corta</label>
+                        <label class="check-label"><input class="img-len-check" type="checkbox" value="normal" checked> Normal</label>
+                        <label class="check-label"><input class="img-len-check" type="checkbox" value="long" checked> Larga</label>
+                    </fieldset>
+                    <label>Referencia (opcional)
+                        <textarea name="reference_text" rows="3" placeholder="Texto de referencia para metricas..."></textarea>
+                    </label>
+                    <button type="submit">Comparar imagen</button>
+                </form>
+
+                <form id="compare-video-form" class="compare-form" enctype="multipart/form-data" novalidate>
+                    <label>Video para comparar (MP4/MOV/AVI/MKV)
+                        <input id="compare-video-file" type="file" name="video" accept="video/mp4,video/quicktime,video/x-msvideo,video/x-matroska" required />
+                    </label>
+                    <div id="preview-compare-video" class="preview-box" aria-live="polite"></div>
+                    <fieldset class="lengths-fieldset">
+                        <legend>Longitudes a comparar</legend>
+                        <label class="check-label"><input class="vid-len-check" type="checkbox" value="short" checked> Corta</label>
+                        <label class="check-label"><input class="vid-len-check" type="checkbox" value="normal" checked> Normal</label>
+                        <label class="check-label"><input class="vid-len-check" type="checkbox" value="long" checked> Larga</label>
+                    </fieldset>
+                    <label>Referencia (opcional)
+                        <textarea name="reference_text" rows="3" placeholder="Texto de referencia para metricas..."></textarea>
+                    </label>
+                    <button type="submit">Comparar video</button>
+                </form>
+            </section>
+        </section>
+
+        <section class="card config-panel">
+            <h2>Configuracion</h2>
+            <form id="config-form" novalidate>
+                <label>Temperatura
+                    <input type="number" id="temperature" name="temperature" step="0.05" min="0" max="2" value="0.2" />
+                </label>
+                <label>Maximo de tokens
+                    <input type="number" id="max_tokens" name="max_tokens" min="16" max="1024" value="128" />
+                </label>
+                <label>Umbral cambio de escena (0-1)
+                    <input type="number" id="scene_threshold" name="scene_threshold" step="0.01" min="0" max="1" value="0.35" />
+                </label>
+                <label>FPS de muestreo en video
+                    <input type="number" id="sample_fps" name="sample_fps" step="0.1" min="0.2" max="5" value="1.0" />
+                </label>
+                <label>Tamano de descripcion
+                    <select id="caption_length" name="caption_length">
+                        <option value="short">Corta</option>
+                        <option value="normal" selected>Normal</option>
+                        <option value="long">Larga</option>
+                    </select>
+                </label>
+                <label>Modelo de traduccion
+                    <select id="translation_model" name="translation_model">
+                        {% for model in translation_models %}
+                        <option value="{{ model }}">{{ model }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>Dispositivo de computo (metricas)
+                    <select id="compute_device" name="compute_device">
+                        <option value="mps" selected>MPS (Apple Silicon)</option>
+                        <option value="cpu">CPU</option>
+                    </select>
+                </label>
+            </form>
+        </section>
+
+        <section class="card result-panel">
+            <h2>Resultados</h2>
+            <div id="result-actions" style="display:none; margin-bottom: 1rem;">
+                <button id="export-report-btn" type="button" class="ghost-btn">⬇ Descargar reporte TXT</button>
+            </div>
+            <div id="result-json">
+                <pre id="result">Aun no hay resultados.</pre>
+            </div>
+            <div id="result-compare" style="display:none">
+                <div id="compare-table-wrap"></div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const tabImage = document.getElementById("tab-image");
+        const tabVideo = document.getElementById("tab-video");
+        const tabCompare = document.getElementById("tab-compare");
+
+        const imageForm = document.getElementById("image-form");
+        const videoForm = document.getElementById("video-form");
+        const comparePanel = document.getElementById("compare-panel");
+
+        const compareKindImage = document.getElementById("compare-kind-image");
+        const compareKindVideo = document.getElementById("compare-kind-video");
+        const compareImageForm = document.getElementById("compare-image-form");
+        const compareVideoForm = document.getElementById("compare-video-form");
+
+        const configForm = document.getElementById("config-form");
+        const resultBox = document.getElementById("result");
+        const resultJson = document.getElementById("result-json");
+        const resultCompare = document.getElementById("result-compare");
+        const compareTableWrap = document.getElementById("compare-table-wrap");
+        const resultActions = document.getElementById("result-actions");
+        const exportReportBtn = document.getElementById("export-report-btn");
+
+        const imageFile = document.getElementById("image-file");
+        const videoFile = document.getElementById("video-file");
+        const compareImageFile = document.getElementById("compare-image-file");
+        const compareVideoFile = document.getElementById("compare-video-file");
+
+        const previewImage = document.getElementById("preview-image");
+        const previewVideo = document.getElementById("preview-video");
+        const previewCompareImage = document.getElementById("preview-compare-image");
+        const previewCompareVideo = document.getElementById("preview-compare-video");
+
+        const captureScreenBtn = document.getElementById("capture-screen");
+
+        function activate(kind) {
+            const imageActive = kind === "image";
+            const videoActive = kind === "video";
+            const compareActive = kind === "compare";
+            tabImage.classList.toggle("active", imageActive);
+            tabVideo.classList.toggle("active", videoActive);
+            tabCompare.classList.toggle("active", compareActive);
+            imageForm.classList.toggle("active", imageActive);
+            videoForm.classList.toggle("active", videoActive);
+            comparePanel.classList.toggle("active", compareActive);
+        }
+
+        function activateCompareKind(kind) {
+            const imageActive = kind === "image";
+            compareKindImage.classList.toggle("active", imageActive);
+            compareKindVideo.classList.toggle("active", !imageActive);
+            compareImageForm.classList.toggle("active", imageActive);
+            compareVideoForm.classList.toggle("active", !imageActive);
+        }
+
+        tabImage.addEventListener("click", () => activate("image"));
+        tabVideo.addEventListener("click", () => activate("video"));
+        tabCompare.addEventListener("click", () => activate("compare"));
+        compareKindImage.addEventListener("click", () => activateCompareKind("image"));
+        compareKindVideo.addEventListener("click", () => activateCompareKind("video"));
+
+        function appendConfigData(fd, skipCaptionLength = false) {
+            const cfg = new FormData(configForm);
+            for (const [key, value] of cfg.entries()) {
+                if (skipCaptionLength && key === "caption_length") {
+                    continue;
+                }
+                fd.append(key, value);
+            }
+        }
+
+        function renderPreview(input, target) {
+            target.innerHTML = "";
+            const file = input.files && input.files[0];
+            if (!file) return;
+
+            const url = URL.createObjectURL(file);
+            if ((file.type || "").startsWith("image/")) {
+                const img = document.createElement("img");
+                img.src = url;
+                img.alt = "Previsualizacion";
+                img.className = "preview-media";
+                target.appendChild(img);
+                return;
+            }
+
+            if ((file.type || "").startsWith("video/")) {
+                const video = document.createElement("video");
+                video.src = url;
+                video.controls = true;
+                video.className = "preview-media";
+                target.appendChild(video);
+                return;
+            }
+
+            target.textContent = "Archivo seleccionado: " + file.name;
+        }
+
+        function bindPreview(input, target) {
+            input.addEventListener("change", () => renderPreview(input, target));
+        }
+
+        bindPreview(imageFile, previewImage);
+        bindPreview(videoFile, previewVideo);
+        bindPreview(compareImageFile, previewCompareImage);
+        bindPreview(compareVideoFile, previewCompareVideo);
+
+        const LENGTHS_LABEL = { short: "Corta", normal: "Normal", long: "Larga" };
+        const fmtMetric = (v) => (v != null) ? (v * 100).toFixed(1) + "%" : "—";
+        const fmtSec = (v) => (v != null) ? v.toFixed(3) + " s" : "—";
+
+        function showCompare(html) {
+            resultCompare.style.display = "";
+            resultJson.style.display = "none";
+            compareTableWrap.innerHTML = html;
+        }
+
+        function renderAudioPlayer(audioUrl) {
+            if (!audioUrl) {
+                return '<span class="audio-missing">No disponible</span>';
+            }
+            return `<audio class="audio-player" controls preload="none" src="${audioUrl}"></audio>`;
+        }
+
+        function renderDescribeImageResult(data) {
+            const m = data.metrics;
+            return `
+            <p class="compare-meta">Modelo: ${data.translation_model} | Dispositivo: ${data.compute_device} | Longitud: ${LENGTHS_LABEL[data.caption_length] || data.caption_length}</p>
+            <div class="table-wrap">
+            <table class="cmp-table">
+                <thead><tr>
+                    <th>Longitud</th><th>Tiempo</th><th>Palabras</th>
+                    <th>BERTScore F1</th><th>SeMaScore</th>
+                </tr></thead>
+                <tbody><tr>
+                    <td><strong>${LENGTHS_LABEL[data.caption_length] || data.caption_length}</strong></td>
+                    <td>${fmtSec(data.inference_seconds)}</td>
+                    <td>${data.description_en.split(" ").length}</td>
+                    <td>${m ? fmtMetric(m.bertscore_f1) : "—"}</td>
+                    <td>${m ? fmtMetric(m.semascore) : "—"}</td>
+                </tr></tbody>
+            </table></div>
+            <h3 class="small-title">Descripcion en espanol</h3>
+            <div class="desc-box">${data.description_es}</div>
+            <h3 class="small-title">Audiodescripcion</h3>
+            <div class="audio-wrap">${renderAudioPlayer(data.audio_url)}</div>
+            <h3 class="small-title">Descripcion en ingles</h3>
+            <div class="desc-box desc-box--soft">${data.description_en}</div>`;
+        }
+
+        function renderDescribeVideoResult(data) {
+            const m = data.metrics;
+            let sceneRows = "";
+            for (const scene of data.scenes || []) {
+                sceneRows += `<tr>
+                    <td>${scene.timestamp}</td>
+                    <td class="desc-cell">${scene.description_es}</td>
+                </tr>`;
+            }
+            return `
+            <p class="compare-meta">Modelo: ${data.translation_model} | Dispositivo: ${data.compute_device} | Longitud: ${LENGTHS_LABEL[data.caption_length] || data.caption_length} | Duracion: ${data.video_duration_seconds}s | Escenas: ${data.scene_count}</p>
+            <div class="table-wrap">
+            <table class="cmp-table">
+                <thead><tr>
+                    <th>Longitud</th><th>Tiempo total</th><th>Escenas</th>
+                    <th>BERTScore F1</th><th>SeMaScore</th>
+                </tr></thead>
+                <tbody><tr>
+                    <td><strong>${LENGTHS_LABEL[data.caption_length] || data.caption_length}</strong></td>
+                    <td>${fmtSec(data.total_inference_seconds)}</td>
+                    <td>${data.scene_count}</td>
+                    <td>${m ? fmtMetric(m.bertscore_f1) : "—"}</td>
+                    <td>${m ? fmtMetric(m.semascore) : "—"}</td>
+                </tr></tbody>
+            </table></div>
+            <h3 class="small-title">Audiodescripcion</h3>
+            <div class="audio-wrap">${renderAudioPlayer(data.audio_url)}</div>
+            <h3 class="small-title">Escenas descritas</h3>
+            <div class="table-wrap">
+            <table class="cmp-table">
+                <thead><tr><th>Tiempo</th><th>Descripcion en espanol</th></tr></thead>
+                <tbody>${sceneRows}</tbody>
+            </table></div>`;
+        }
+
+        async function submit(endpoint, formElement, skipCaptionLength = false) {
+            const fd = new FormData(formElement);
+            appendConfigData(fd, skipCaptionLength);
+            showCompare("<p>Procesando...</p>");
+            try {
+                const response = await fetch(endpoint, { method: "POST", body: fd });
+                const data = await response.json();
+                if (!response.ok) {
+                    showCompare(`<p class="error-msg">Error: ${data.detail || "Error desconocido"}</p>`);
+                    resultActions.style.display = "none";
+                    return;
+                }
+
+                // Guardar estado para descarga
+                lastResponseData = data;
+                if (endpoint === "/api/describe-image") {
+                    lastEndpointType = "describe-image";
+                    showCompare(renderDescribeImageResult(data));
+                } else if (endpoint === "/api/describe-video") {
+                    lastEndpointType = "describe-video";
+                    showCompare(renderDescribeVideoResult(data));
+                }
+                
+                resultActions.style.display = "";
+            } catch (err) {
+                showCompare(`<p class="error-msg">Error: ${err.message}</p>`);
+                resultActions.style.display = "none";
+            }
+        }
+
+        async function submitCompare(endpoint, formElement, lengthsClass) {
+            const fd = new FormData(formElement);
+            appendConfigData(fd, true);
+            const checked = [...document.querySelectorAll("." + lengthsClass + ":checked")].map(cb => cb.value);
+            fd.append("lengths", checked.length > 0 ? checked.join(",") : "short,normal,long");
+            showCompare("<p>Procesando comparacion (puede tardar varios segundos)...</p>");
+            try {
+                const response = await fetch(endpoint, { method: "POST", body: fd });
+                const data = await response.json();
+                if (!response.ok) {
+                    showCompare(`<p class="error-msg">Error: ${data.detail || "Error desconocido"}</p>`);
+                    resultActions.style.display = "none";
+                    return;
+                }
+
+                // Guardar estado para descarga
+                lastResponseData = data;
+                if (endpoint === "/api/compare-image") {
+                    lastEndpointType = "compare-image";
+                } else if (endpoint === "/api/compare-video") {
+                    lastEndpointType = "compare-video";
+                }
+
+                showCompare(endpoint === "/api/compare-video"
+                    ? renderCompareVideoTable(data)
+                    : renderCompareImageTable(data));
+                resultActions.style.display = "";
+            } catch (err) {
+                showCompare(`<p class="error-msg">Error: ${err.message}</p>`);
+                resultActions.style.display = "none";
+            }
+        }
+
+        function renderCompareImageTable(data) {
+            const lengths = LENGTHS_LABEL;
+
+            let rows = "";
+            let descRows = "";
+            for (const c of data.comparisons) {
+                const m = c.metrics;
+                rows += `<tr>
+                    <td><strong>${lengths[c.length] || c.length}</strong></td>
+                    <td>${fmtSec(c.inference_seconds)}</td>
+                    <td>${c.word_count}</td>
+                    <td>${c.persons_detected}</td>
+                    <td>${c.objects_detected}</td>
+                    <td>${m ? fmtMetric(m.bertscore_f1) : "-"}</td>
+                    <td>${m ? fmtMetric(m.semascore) : "-"}</td>
+                </tr>`;
+
+                descRows += `<tr>
+                    <td><strong>${lengths[c.length] || c.length}</strong></td>
+                    <td class="desc-cell">${c.description_es}</td>
+                    <td class="audio-cell">${renderAudioPlayer(c.audio_url)}</td>
+                </tr>`;
+            }
+
+            return `
+            <p class="compare-meta">Modelo: ${data.translation_model} | Dispositivo metricas: ${data.compute_device}</p>
+            <div class="table-wrap">
+            <table class="cmp-table">
+                <thead>
+                    <tr>
+                        <th>Longitud</th>
+                        <th>Tiempo</th>
+                        <th>Palabras</th>
+                        <th>Personas</th>
+                        <th>Obj. unicos</th>
+                        <th>BERTScore F1</th>
+                        <th>SeMaScore</th>
+                    </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+            </table>
+            </div>
+            <h3 class="small-title">Descripciones en espanol</h3>
+            <div class="table-wrap">
+            <table class="cmp-table">
+                <thead><tr><th>Longitud</th><th>Descripcion</th><th>Audiodescripcion</th></tr></thead>
+                <tbody>${descRows}</tbody>
+            </table>
+            </div>`;
+        }
+
+        function renderCompareVideoTable(data) {
+            const lengths = LENGTHS_LABEL;
+
+            let rows = "";
+            let descRows = "";
+            for (const c of data.comparisons) {
+                const m = c.metrics;
+                rows += `<tr>
+                    <td><strong>${lengths[c.length] || c.length}</strong></td>
+                    <td>${fmtSec(c.inference_seconds)}</td>
+                    <td>${c.scene_count}</td>
+                    <td>${c.word_count}</td>
+                    <td>${c.persons_detected}</td>
+                    <td>${c.objects_detected}</td>
+                    <td>${m ? fmtMetric(m.bertscore_f1) : "-"}</td>
+                    <td>${m ? fmtMetric(m.semascore) : "-"}</td>
+                </tr>`;
+
+                descRows += `<tr>
+                    <td><strong>${lengths[c.length] || c.length}</strong></td>
+                    <td class="desc-cell">${c.description_es || "Sin contenido"}</td>
+                    <td class="audio-cell">${renderAudioPlayer(c.audio_url)}</td>
+                </tr>`;
+            }
+
+            return `
+            <p class="compare-meta">Modelo: ${data.translation_model} | Dispositivo metricas: ${data.compute_device} | Duracion video: ${data.video_duration_seconds}s</p>
+            <div class="table-wrap">
+            <table class="cmp-table">
+                <thead>
+                    <tr>
+                        <th>Longitud</th>
+                        <th>Tiempo</th>
+                        <th>Escenas</th>
+                        <th>Palabras</th>
+                        <th>Personas</th>
+                        <th>Obj. unicos</th>
+                        <th>BERTScore F1</th>
+                        <th>SeMaScore</th>
+                    </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+            </table>
+            </div>
+            <h3 class="small-title">Resumen por longitud</h3>
+            <div class="table-wrap">
+            <table class="cmp-table">
+                <thead><tr><th>Longitud</th><th>Resumen</th><th>Audiodescripcion</th></tr></thead>
+                <tbody>${descRows}</tbody>
+            </table>
+            </div>`;
+        }
+
+        function setFileToInput(input, file, previewTarget) {
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            input.files = dt.files;
+            renderPreview(input, previewTarget);
+        }
+
+        async function captureScreen() {
+            let stream;
+            try {
+                stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+                const tempVideo = document.createElement("video");
+                tempVideo.srcObject = stream;
+                await tempVideo.play();
+                await new Promise((resolve) => {
+                    if (tempVideo.readyState >= 2) {
+                        resolve();
+                    } else {
+                        tempVideo.onloadedmetadata = () => resolve();
+                    }
+                });
+
+                const canvas = document.createElement("canvas");
+                canvas.width = tempVideo.videoWidth || 1280;
+                canvas.height = tempVideo.videoHeight || 720;
+                const ctx = canvas.getContext("2d");
+                ctx.drawImage(tempVideo, 0, 0, canvas.width, canvas.height);
+
+                const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+                if (!blob) {
+                    throw new Error("No se pudo capturar la pantalla.");
+                }
+
+                const file = new File([blob], `screen-capture-${Date.now()}.png`, { type: "image/png" });
+
+                setFileToInput(compareImageFile, file, previewCompareImage);
+                setFileToInput(imageFile, file, previewImage);
+                activate("compare");
+                activateCompareKind("image");
+            } catch (err) {
+                resultJson.style.display = "";
+                resultCompare.style.display = "none";
+                resultBox.textContent = `Error capturando pantalla: ${err.message}`;
+            } finally {
+                if (stream) {
+                    for (const track of stream.getTracks()) {
+                        track.stop();
+                    }
+                }
+            }
+        }
+
+        captureScreenBtn.addEventListener("click", captureScreen);
+
+        // State global para exportación
+        let lastResponseData = null;
+        let lastEndpointType = null;
+
+        // Función para descargar archivo TXT
+        async function downloadReport() {
+            if (!lastResponseData || !lastEndpointType) {
+                alert("No hay datos para exportar. Ejecuta una operacion primero.");
+                return;
+            }
+
+            const exportEndpoints = {
+                "describe-image": "/api/export/image-description",
+                "describe-video": "/api/export/video-description",
+                "compare-image": "/api/export/image-comparison",
+                "compare-video": "/api/export/video-comparison",
+            };
+
+            const endpoint = exportEndpoints[lastEndpointType];
+            if (!endpoint) {
+                alert("Tipo de operacion no reconocido.");
+                return;
+            }
+
+            try {
+                exportReportBtn.textContent = "⏳ Generando...";
+                exportReportBtn.disabled = true;
+
+                const response = await fetch(endpoint, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(lastResponseData),
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || "Error al generar el reporte.");
+                }
+
+                const result = await response.json();
+                const blob = new Blob([result.report], { type: "text/plain;charset=utf-8" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = result.filename;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+            } catch (err) {
+                alert(`Error: ${err.message}`);
+            } finally {
+                exportReportBtn.textContent = "⬇ Descargar reporte TXT";
+                exportReportBtn.disabled = false;
+            }
+        }
+
+        exportReportBtn.addEventListener("click", downloadReport);
+
+        captureScreenBtn.addEventListener("click", captureScreen);
+
+        imageForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            submit("/api/describe-image", imageForm, false);
+        });
+
+        videoForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            submit("/api/describe-video", videoForm, false);
+        });
+
+        compareImageForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            submitCompare("/api/compare-image", compareImageForm, "img-len-check");
+        });
+
+        compareVideoForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            submitCompare("/api/compare-video", compareVideoForm, "vid-len-check");
+        });
+    </script>
+</body>
+</html>

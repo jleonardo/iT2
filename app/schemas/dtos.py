@@ -1,0 +1,91 @@
+from __future__ import annotations
+
+from pydantic import BaseModel, Field
+
+
+class SceneDescription(BaseModel):
+    timestamp_seconds: float
+    timestamp: str
+    description_es: str
+
+
+class EvaluationScores(BaseModel):
+    bertscore_precision: float = Field(ge=0.0, le=1.0)
+    bertscore_recall: float = Field(ge=0.0, le=1.0)
+    bertscore_f1: float = Field(ge=0.0, le=1.0)
+    semascore: float = Field(ge=0.0, le=1.0)
+
+
+class ImageDescriptionResponse(BaseModel):
+    description_en: str
+    description_es: str
+    audio_url: str | None = None
+    caption_length: str
+    temperature: float
+    max_tokens: int
+    translation_model: str
+    inference_seconds: float
+    compute_device: str
+    metrics: EvaluationScores | None = None
+
+
+class VideoDescriptionResponse(BaseModel):
+    video_duration_seconds: float
+    scene_count: int
+    scenes: list[SceneDescription]
+    audio_url: str | None = None
+    caption_length: str
+    translation_model: str
+    scene_threshold: float
+    sample_fps: float
+    total_inference_seconds: float
+    compute_device: str
+    metrics: EvaluationScores | None = None
+
+
+class EvaluateRequest(BaseModel):
+    generated_text: str
+    reference_text: str
+
+
+class TranslationModelList(BaseModel):
+    models: list[str]
+
+
+class ComparisonEntry(BaseModel):
+    length: str
+    description_en: str
+    description_es: str
+    audio_url: str | None = None
+    inference_seconds: float
+    word_count: int
+    persons_detected: int
+    objects_detected: int
+    metrics: EvaluationScores | None = None
+
+
+class CompareImageResponse(BaseModel):
+    comparisons: list[ComparisonEntry]
+    translation_model: str
+    compute_device: str
+
+
+class VideoComparisonEntry(BaseModel):
+    length: str
+    scene_count: int
+    description_es: str
+    audio_url: str | None = None
+    inference_seconds: float
+    word_count: int
+    persons_detected: int
+    objects_detected: int
+    metrics: EvaluationScores | None = None
+
+
+class CompareVideoResponse(BaseModel):
+    video_duration_seconds: float
+    comparisons: list[VideoComparisonEntry]
+    translation_model: str
+    compute_device: str
+    scene_threshold: float
+    sample_fps: float

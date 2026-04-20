@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import subprocess
+from pathlib import Path
+
+from huggingface_hub import snapshot_download
+
+
+def run_cmd(command: list[str]) -> None:
+    print("[cmd]", " ".join(command))
+    subprocess.run(command, check=True)
+
+
+def download_model(repo_id: str, target_dir: Path) -> None:
+    print(f"[download] {repo_id} -> {target_dir}")
+    snapshot_download(repo_id=repo_id, local_dir=str(target_dir), local_dir_use_symlinks=False)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Prepare local offline models for Moondream2 project")
+    parser.add_argument("--models-dir", default="models", help="Base directory for all local models")
+    parser.add_argument(
+        "--skip-convert",
+        action="store_true",
+        help="Skip Moondream conversion step if you already have a converted MLX checkpoint.",
+    )
+    args = parser.parse_args()
+
+    models_dir = Path(args.models_dir)
+    models_dir.mkdir(parents=True, exist_ok=True)
+
+    moondream_hf_dir = models_dir / "moondream2-hf"
+    moondream_mlx_dir = models_dir / "moondream2-mlx"
+    opus_dir = models_dir / "translation-opus-en-es"
+    nllb_dir = models_dir / "translation-nllb-en-es"
+    bertscore_dir = models_dir / "bertscore-model"
+    semascore_dir = models_dir / "sentence-transformer-model"
+
+    # 1) Download source checkpoints once.
+    download_model("vikhyatk/moondream2", moondream_hf_dir)
+    download_model("Helsinki-NLP/opus-mt-en-es", opus_dir)
+    download_model("facebook/nllb-200-distilled-600M", nllb_dir)
+    download_model("bert-base-multilingual-cased", bertscore_dir)
+    download_model("sentence-transformers/all-MiniLM-L6-v2", semascore_dir)
+
+    # 2) Convert Moondream HF checkpoint to MLX format.
+    conversion_ready = moondream_mlx_dir.exists()
+    if not args.skip_convert:
+        # Depending on mlx-vlm version, this command may be available as module or CLI.
+        # Keep this command in sync with your installed mlx-vlm docs.
+        try:
+            run_cmd(
+                [
+                    "python",
+                    "-m",
+                    "mlx_vlm.convert",
+                    "--hf-path",
+                    str(moondream_hf_dir),
+                    "--mlx-path",
+                    str(moondream_mlx_dir),
+                ]
+            )
+            conversion_ready = True
+        except subprocess.CalledProcessError as exc:
+            print(f"[warn] No se pudo convertir Moondream a MLX: {exc}")
+            print("[warn] El proyecto seguira funcionando con el backend local de transformers.")
+
+    if conversion_ready:
+        print("[done] Models prepared. MLX and HF backends are available offline.")
+    else:
+        print("[done] Models prepared. HF backend is available offline; MLX conversion was skipped or failed.")
+
+
+if __name__ == "__main__":
+    main()

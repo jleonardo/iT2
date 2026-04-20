@@ -1,0 +1,21 @@
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+ven/
+.venv/
+
+# Environment files
+.env
+
+# Local artifacts
+.DS_Store
+logs/
+
+# Large local model files
+models/
+
+# IDE
+.vscode/
+.idea/
