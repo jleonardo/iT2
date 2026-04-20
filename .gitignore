@@ -16,6 +16,10 @@ logs/
 # Large local model files
 models/
 
+# Generated audio files (runtime artifacts)
+app/views/static/generated_audio/*.m4a
+app/views/static/generated_audio/*.aiff
+
 # IDE
 .vscode/
 .idea/
