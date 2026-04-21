@@ -10,7 +10,7 @@ Proyecto autocontenido con arquitectura MVC para describir imagenes y videos en 
   - `llava-1.5-7b` — LLaVA 1.5 7B via Transformers en CPU (~13 GB, float32).
   - `qwen2-vl-2b` — Qwen2-VL 2B via Transformers en MPS (~4.4 GB, float16).
 - Descripcion de imagen JPG/PNG.
-- Descripcion de video (max 60s) con deteccion de escenas por histogramas HSV.
+  - Descripcion de video (max 180s) con deteccion de escenas por histogramas HSV.
 - Comparacion multi-longitud (short / normal / long) para imagen y video.
 - Traduccion local EN -> ES configurable (`opus_mt` o `nllb`).
 - Metricas:
