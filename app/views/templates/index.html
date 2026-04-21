@@ -432,7 +432,10 @@
             appendConfigData(fd, skipCaptionLength);
             const requestPayload = formDataToObject(fd);
             const fileMetadata = extractFileMetadata(formElement);
-            showCompare("<p>Procesando...</p>");
+            const submitBtn = formElement.querySelector("button[type='submit']");
+            const originalLabel = submitBtn ? submitBtn.textContent : null;
+            if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "Procesando, por favor espera..."; }
+            showCompare("<p>Procesando, por favor espera...</p>");
             try {
                 const response = await fetch(endpoint, { method: "POST", body: fd });
                 const data = await response.json();
@@ -464,6 +467,8 @@
             } catch (err) {
                 showCompare(`<p class="error-msg">Error: ${err.message}</p>`);
                 resultActions.style.display = "none";
+            } finally {
+                if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = originalLabel; }
             }
         }
 
@@ -474,7 +479,10 @@
             fd.append("lengths", checked.length > 0 ? checked.join(",") : "short,normal,long");
             const requestPayload = formDataToObject(fd);
             const fileMetadata = extractFileMetadata(formElement);
-            showCompare("<p>Procesando comparacion (puede tardar varios segundos)...</p>");
+            const submitBtn = formElement.querySelector("button[type='submit']");
+            const originalLabel = submitBtn ? submitBtn.textContent : null;
+            if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "Procesando, por favor espera..."; }
+            showCompare("<p>Procesando comparacion, por favor espera (puede tardar varios segundos)...</p>");
             try {
                 const response = await fetch(endpoint, { method: "POST", body: fd });
                 const data = await response.json();
@@ -511,6 +519,8 @@
             } catch (err) {
                 showCompare(`<p class="error-msg">Error: ${err.message}</p>`);
                 resultActions.style.display = "none";
+            } finally {
+                if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = originalLabel; }
             }
         }
 
