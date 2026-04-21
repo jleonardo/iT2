@@ -89,40 +89,40 @@
             <h2>Configuracion</h2>
             <form id="config-form" novalidate>
                 <label>Temperatura
-                    <input type="number" id="temperature" name="temperature" step="0.05" min="0" max="2" value="0.2" />
+                    <input type="number" id="temperature" name="temperature" step="0.05" min="0" max="2" value="0.2" title="Creatividad de respuesta: 0.0 estable, alto mas variacion." />
                 </label>
                 <label>Maximo de tokens
-                    <input type="number" id="max_tokens" name="max_tokens" min="16" max="1024" value="128" />
+                    <input type="number" id="max_tokens" name="max_tokens" min="16" max="1024" value="128" title="Limite de longitud: mas tokens, mas detalle y tiempo." />
                 </label>
                 <label>Umbral cambio de escena (0-1)
-                    <input type="number" id="scene_threshold" name="scene_threshold" step="0.01" min="0" max="1" value="0.35" />
+                    <input type="number" id="scene_threshold" name="scene_threshold" step="0.01" min="0" max="1" value="0.35" title="Sensibilidad de corte: bajo detecta mas escenas; alto solo cambios fuertes." />
                 </label>
                 <label>FPS de muestreo en video
-                    <input type="number" id="sample_fps" name="sample_fps" step="0.1" min="0.2" max="5" value="1.0" />
+                    <input type="number" id="sample_fps" name="sample_fps" step="0.1" min="0.2" max="5" value="1.0" title="Fotogramas analizados por segundo: mas FPS mejora cobertura pero sube costo." />
                 </label>
                 <label>Tamano de descripcion
-                    <select id="caption_length" name="caption_length">
+                    <select id="caption_length" name="caption_length" title="Nivel de detalle: corta, normal o larga.">
                         <option value="short">Corta</option>
                         <option value="normal" selected>Normal</option>
                         <option value="long">Larga</option>
                     </select>
                 </label>
                 <label>Modelo visual
-                    <select id="visual_model" name="visual_model">
+                    <select id="visual_model" name="visual_model" title="Modelo que analiza imagen/video: cambia velocidad, calidad y memoria.">
                         {% for model in vision_models %}
                         <option value="{{ model }}" {% if model == default_visual_model %}selected{% endif %}>{{ model }}</option>
                         {% endfor %}
                     </select>
                 </label>
                 <label>Modelo de traduccion
-                    <select id="translation_model" name="translation_model">
+                    <select id="translation_model" name="translation_model" title="Traduce al espanol: varia entre rapidez y fidelidad.">
                         {% for model in translation_models %}
                         <option value="{{ model }}">{{ model }}</option>
                         {% endfor %}
                     </select>
                 </label>
                 <label>Dispositivo de computo (metricas)
-                    <select id="compute_device" name="compute_device">
+                    <select id="compute_device" name="compute_device" title="Hardware para metricas: MPS acelera, CPU es mas compatible.">
                         <option value="mps" selected>MPS (Apple Silicon)</option>
                         <option value="cpu">CPU</option>
                     </select>
