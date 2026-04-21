@@ -14,7 +14,9 @@ ven/
 logs/
 
 # Large local model files
-models/
+/models/
+!/app/models/
+!/app/models/*.py
 
 # Generated audio files (runtime artifacts)
 app/views/static/generated_audio/*.m4a
