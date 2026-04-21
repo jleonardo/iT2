@@ -72,10 +72,15 @@ class ComparisonEntry(BaseModel):
     metrics: EvaluationScores | None = None
 
 
-class CompareImageResponse(BaseModel):
+class ImageModelComparison(BaseModel):
     visual_model: str
     vision_backend: str
     comparisons: list[ComparisonEntry]
+
+
+class CompareImageResponse(BaseModel):
+    models: list[ImageModelComparison]
+    lengths: list[str]
     translation_model: str
     compute_device: str
 
@@ -84,6 +89,7 @@ class VideoComparisonEntry(BaseModel):
     length: str
     scene_count: int
     description_es: str
+    scenes: list[SceneDescription] = Field(default_factory=list)
     audio_url: str | None = None
     inference_seconds: float
     word_count: int
@@ -92,11 +98,16 @@ class VideoComparisonEntry(BaseModel):
     metrics: EvaluationScores | None = None
 
 
-class CompareVideoResponse(BaseModel):
+class VideoModelComparison(BaseModel):
     visual_model: str
     vision_backend: str
-    video_duration_seconds: float
     comparisons: list[VideoComparisonEntry]
+
+
+class CompareVideoResponse(BaseModel):
+    models: list[VideoModelComparison]
+    lengths: list[str]
+    video_duration_seconds: float
     translation_model: str
     compute_device: str
     scene_threshold: float

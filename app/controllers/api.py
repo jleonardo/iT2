@@ -10,6 +10,7 @@ from typing import Any
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from PIL import Image
+from pydantic import BaseModel, ValidationError
 
 from app.core.config import settings
 from app.schemas.dtos import (
@@ -17,8 +18,10 @@ from app.schemas.dtos import (
     CompareVideoResponse,
     ComparisonEntry,
     EvaluateRequest,
+    ImageModelComparison,
     ImageDescriptionResponse,
     TranslationModelList,
+    VideoModelComparison,
     VideoComparisonEntry,
     VideoDescriptionResponse,
     VisionModelList,
@@ -291,6 +294,56 @@ def _parse_lengths(lengths_str: str) -> list[str]:
     return parsed or ["short", "normal", "long"]
 
 
+def _parse_compare_models(
+    visual_model: str | None,
+    visual_model_a: str | None,
+    visual_model_b: str | None,
+    available: list[str],
+) -> tuple[str, str]:
+    model_a = (visual_model_a or "").strip()
+    model_b = (visual_model_b or "").strip()
+
+    if not model_a and not model_b and visual_model:
+        model_a = visual_model
+        model_b = visual_model
+    elif model_a and not model_b:
+        model_b = model_a
+    elif model_b and not model_a:
+        model_a = model_b
+
+    if not model_a or not model_b:
+        raise HTTPException(status_code=400, detail="Debes indicar visual_model_a y visual_model_b.")
+
+    if model_a not in available:
+        raise HTTPException(status_code=400, detail=f"visual_model_a no soportado: {model_a}.")
+    if model_b not in available:
+        raise HTTPException(status_code=400, detail=f"visual_model_b no soportado: {model_b}.")
+
+    return model_a, model_b
+
+
+def _extract_export_payload(payload: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    if "response_payload" in payload:
+        response_payload = payload.get("response_payload")
+        if not isinstance(response_payload, dict):
+            raise HTTPException(status_code=400, detail="response_payload debe ser un objeto JSON.")
+        export_context = {
+            "operation": payload.get("operation"),
+            "request_payload": payload.get("request_payload"),
+            "file_metadata": payload.get("file_metadata"),
+            "created_at": payload.get("created_at"),
+        }
+        return response_payload, export_context
+    return payload, None
+
+
+def _parse_response_model(payload: dict[str, Any], model_cls: type[BaseModel]) -> BaseModel:
+    try:
+        return model_cls.model_validate(payload)
+    except ValidationError as exc:
+        raise HTTPException(status_code=400, detail=f"Payload de exportación inválido: {exc}") from exc
+
+
 @router.post("/compare-image", response_model=CompareImageResponse)
 def compare_image(
     request: Request,
@@ -299,10 +352,13 @@ def compare_image(
     max_tokens: int = Form(128, ge=16, le=1024),
     translation_model: str = Form("opus_mt"),
     visual_model: str = Form(settings.default_visual_model),
+    visual_model_a: str | None = Form(default=None),
+    visual_model_b: str | None = Form(default=None),
     compute_device: str = Form("mps"),
     reference_text: str | None = Form(default=None),
     lengths: str = Form("short,normal,long"),
 ) -> CompareImageResponse:
+    parsed_lengths = _parse_lengths(lengths)
     request_info = {
         "endpoint": "/api/compare-image",
         "request": {
@@ -311,9 +367,11 @@ def compare_image(
             "max_tokens": max_tokens,
             "translation_model": translation_model,
             "visual_model": visual_model,
+            "visual_model_a": visual_model_a,
+            "visual_model_b": visual_model_b,
             "compute_device": compute_device,
             "reference_text": reference_text,
-            "lengths": lengths,
+            "lengths": parsed_lengths,
         },
     }
 
@@ -323,8 +381,13 @@ def compare_image(
         raise HTTPException(status_code=400, detail="compute_device debe ser 'mps' o 'cpu'.")
 
     services = request.app.state.services
-    if visual_model not in services.moondream.available_models():
-        raise HTTPException(status_code=400, detail=f"visual_model no soportado: {visual_model}.")
+    available_models = services.moondream.available_models()
+    model_a, model_b = _parse_compare_models(
+        visual_model=visual_model,
+        visual_model_a=visual_model_a,
+        visual_model_b=visual_model_b,
+        available=available_models,
+    )
 
     try:
         pil_image = Image.open(image.file).convert("RGB")
@@ -332,46 +395,59 @@ def compare_image(
         _append_log({**request_info, "status": "error", "error": str(exc)})
         raise HTTPException(status_code=400, detail=f"No se pudo abrir la imagen: {exc}") from exc
 
-    persons_detected = services.moondream.detect_objects_with_model(pil_image, "person", model_name=visual_model)
-    vision_backend = services.moondream.backend_for_model(visual_model)
-
-    comparisons: list[ComparisonEntry] = []
+    model_groups: list[ImageModelComparison] = []
     try:
-        for length in _parse_lengths(lengths):
-            t0 = time.perf_counter()
-            desc_en = services.moondream.describe_image(
+        for model_name in [model_a, model_b]:
+            persons_detected = services.moondream.detect_objects_with_model(
                 pil_image,
-                temperature=temperature,
-                max_tokens=max_tokens,
-                length=length,
-                model_name=visual_model,
+                "person",
+                model_name=model_name,
             )
-            inference_seconds = round(time.perf_counter() - t0, 3)
-            desc_es = services.translator.translate(desc_en, model_name=translation_model)
-            audio_url = _safe_audio_url(services, desc_es, f"compare-image-{length}")
+            vision_backend = services.moondream.backend_for_model(model_name)
+            comparisons: list[ComparisonEntry] = []
 
-            metrics = None
-            if reference_text:
-                metrics = services.metrics.evaluate(desc_es, reference_text, device=compute_device)
-
-            comparisons.append(
-                ComparisonEntry(
+            for length in parsed_lengths:
+                t0 = time.perf_counter()
+                desc_en = services.moondream.describe_image(
+                    pil_image,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
                     length=length,
-                    description_en=desc_en,
-                    description_es=desc_es,
-                    audio_url=audio_url,
-                    inference_seconds=inference_seconds,
-                    word_count=len(desc_en.split()),
-                    persons_detected=persons_detected,
-                    objects_detected=_count_content_words(desc_en),
-                    metrics=metrics,
+                    model_name=model_name,
+                )
+                inference_seconds = round(time.perf_counter() - t0, 3)
+                desc_es = services.translator.translate(desc_en, model_name=translation_model)
+                audio_url = _safe_audio_url(services, desc_es, f"compare-image-{model_name}-{length}")
+
+                metrics = None
+                if reference_text:
+                    metrics = services.metrics.evaluate(desc_es, reference_text, device=compute_device)
+
+                comparisons.append(
+                    ComparisonEntry(
+                        length=length,
+                        description_en=desc_en,
+                        description_es=desc_es,
+                        audio_url=audio_url,
+                        inference_seconds=inference_seconds,
+                        word_count=len(desc_en.split()),
+                        persons_detected=persons_detected,
+                        objects_detected=_count_content_words(desc_en),
+                        metrics=metrics,
+                    )
+                )
+
+            model_groups.append(
+                ImageModelComparison(
+                    visual_model=model_name,
+                    vision_backend=vision_backend,
+                    comparisons=comparisons,
                 )
             )
 
         response_model = CompareImageResponse(
-            visual_model=visual_model,
-            vision_backend=vision_backend,
-            comparisons=comparisons,
+            models=model_groups,
+            lengths=parsed_lengths,
             translation_model=translation_model,
             compute_device=compute_device,
         )
@@ -392,10 +468,13 @@ def compare_video(
     sample_fps: float = Form(1.0, ge=0.2, le=5.0),
     translation_model: str = Form("opus_mt"),
     visual_model: str = Form(settings.default_visual_model),
+    visual_model_a: str | None = Form(default=None),
+    visual_model_b: str | None = Form(default=None),
     compute_device: str = Form("mps"),
     reference_text: str | None = Form(default=None),
     lengths: str = Form("short,normal,long"),
 ) -> CompareVideoResponse:
+    parsed_lengths = _parse_lengths(lengths)
     request_info = {
         "endpoint": "/api/compare-video",
         "request": {
@@ -406,9 +485,11 @@ def compare_video(
             "sample_fps": sample_fps,
             "translation_model": translation_model,
             "visual_model": visual_model,
+            "visual_model_a": visual_model_a,
+            "visual_model_b": visual_model_b,
             "compute_device": compute_device,
             "reference_text": reference_text,
-            "lengths": lengths,
+            "lengths": parsed_lengths,
         },
     }
 
@@ -419,54 +500,68 @@ def compare_video(
         raise HTTPException(status_code=400, detail="compute_device debe ser 'mps' o 'cpu'.")
 
     services = request.app.state.services
-    if visual_model not in services.moondream.available_models():
-        raise HTTPException(status_code=400, detail=f"visual_model no soportado: {visual_model}.")
+    available_models = services.moondream.available_models()
+    model_a, model_b = _parse_compare_models(
+        visual_model=visual_model,
+        visual_model_a=visual_model_a,
+        visual_model_b=visual_model_b,
+        available=available_models,
+    )
     temp_path = _save_upload_temp(video)
-    comparisons: list[VideoComparisonEntry] = []
+    model_groups: list[VideoModelComparison] = []
     video_duration_seconds = 0.0
-    vision_backend = services.moondream.backend_for_model(visual_model)
 
     try:
-        for length in _parse_lengths(lengths):
-            t0 = time.perf_counter()
-            result = services.video.describe_video(
-                video_path=str(temp_path),
-                scene_threshold=scene_threshold,
-                sample_fps=sample_fps,
-                temperature=temperature,
-                max_tokens=max_tokens,
-                caption_length=length,
-                translation_model=translation_model,
-                visual_model=visual_model,
-            )
-            inference_seconds = round(time.perf_counter() - t0, 3)
-            video_duration_seconds = result.duration_seconds
-            aggregated_es = " ".join(scene.description_es for scene in result.scenes)
-            audio_url = _safe_audio_url(services, aggregated_es, f"compare-video-{length}")
+        for model_name in [model_a, model_b]:
+            comparisons: list[VideoComparisonEntry] = []
+            for length in parsed_lengths:
+                t0 = time.perf_counter()
+                result = services.video.describe_video(
+                    video_path=str(temp_path),
+                    scene_threshold=scene_threshold,
+                    sample_fps=sample_fps,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    caption_length=length,
+                    translation_model=translation_model,
+                    visual_model=model_name,
+                )
+                inference_seconds = round(time.perf_counter() - t0, 3)
+                video_duration_seconds = result.duration_seconds
+                aggregated_es = " ".join(scene.description_es for scene in result.scenes)
+                audio_url = _safe_audio_url(services, aggregated_es, f"compare-video-{model_name}-{length}")
 
-            metrics = None
-            if reference_text:
-                metrics = services.metrics.evaluate(aggregated_es, reference_text, device=compute_device)
+                metrics = None
+                if reference_text:
+                    metrics = services.metrics.evaluate(aggregated_es, reference_text, device=compute_device)
 
-            comparisons.append(
-                VideoComparisonEntry(
-                    length=length,
-                    scene_count=len(result.scenes),
-                    description_es=aggregated_es,
-                    audio_url=audio_url,
-                    inference_seconds=inference_seconds,
-                    word_count=len(aggregated_es.split()),
-                    persons_detected=_count_person_mentions(aggregated_es),
-                    objects_detected=_count_content_words(aggregated_es),
-                    metrics=metrics,
+                comparisons.append(
+                    VideoComparisonEntry(
+                        length=length,
+                        scene_count=len(result.scenes),
+                        description_es=aggregated_es,
+                        scenes=result.scenes,
+                        audio_url=audio_url,
+                        inference_seconds=inference_seconds,
+                        word_count=len(aggregated_es.split()),
+                        persons_detected=_count_person_mentions(aggregated_es),
+                        objects_detected=_count_content_words(aggregated_es),
+                        metrics=metrics,
+                    )
+                )
+
+            model_groups.append(
+                VideoModelComparison(
+                    visual_model=model_name,
+                    vision_backend=services.moondream.backend_for_model(model_name),
+                    comparisons=comparisons,
                 )
             )
 
         response_model = CompareVideoResponse(
-            visual_model=visual_model,
-            vision_backend=vision_backend,
+            models=model_groups,
+            lengths=parsed_lengths,
             video_duration_seconds=video_duration_seconds,
-            comparisons=comparisons,
             translation_model=translation_model,
             compute_device=compute_device,
             scene_threshold=scene_threshold,
@@ -487,7 +582,8 @@ def compare_video(
 @router.post("/export/image-description")
 def export_image_description(
     request: Request,
-    response_data: ImageDescriptionResponse,
+    payload: dict[str, Any],
+    format: str = "txt",
 ) -> dict[str, str]:
     """
     Exporta una descripción de imagen a formato TXT.
@@ -496,18 +592,29 @@ def export_image_description(
     con el contenido completo para descargar.
     """
     services = request.app.state.services
-    txt_content = services.export.format_image_description(response_data)
-    
+    response_payload, export_context = _extract_export_payload(payload)
+    response_data = _parse_response_model(response_payload, ImageDescriptionResponse)
+    try:
+        rendered, extension, mime_type = services.export.format_image_description(
+            response_data,
+            format=format,
+            export_context=export_context,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     return {
-        "report": txt_content,
-        "filename": f"image_description_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.txt",
+        "report": rendered,
+        "filename": f"image_description_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.{extension}",
+        "mime_type": mime_type,
     }
 
 
 @router.post("/export/video-description")
 def export_video_description(
     request: Request,
-    response_data: VideoDescriptionResponse,
+    payload: dict[str, Any],
+    format: str = "txt",
 ) -> dict[str, str]:
     """
     Exporta una descripción de video a formato TXT.
@@ -516,18 +623,29 @@ def export_video_description(
     con el contenido completo para descargar.
     """
     services = request.app.state.services
-    txt_content = services.export.format_video_description(response_data)
-    
+    response_payload, export_context = _extract_export_payload(payload)
+    response_data = _parse_response_model(response_payload, VideoDescriptionResponse)
+    try:
+        rendered, extension, mime_type = services.export.format_video_description(
+            response_data,
+            format=format,
+            export_context=export_context,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     return {
-        "report": txt_content,
-        "filename": f"video_description_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.txt",
+        "report": rendered,
+        "filename": f"video_description_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.{extension}",
+        "mime_type": mime_type,
     }
 
 
 @router.post("/export/image-comparison")
 def export_image_comparison(
     request: Request,
-    response_data: CompareImageResponse,
+    payload: dict[str, Any],
+    format: str = "txt",
 ) -> dict[str, str]:
     """
     Exporta una comparación de imagen a formato TXT.
@@ -536,18 +654,29 @@ def export_image_comparison(
     con el contenido completo para descargar.
     """
     services = request.app.state.services
-    txt_content = services.export.format_image_comparison(response_data)
-    
+    response_payload, export_context = _extract_export_payload(payload)
+    response_data = _parse_response_model(response_payload, CompareImageResponse)
+    try:
+        rendered, extension, mime_type = services.export.format_image_comparison(
+            response_data,
+            format=format,
+            export_context=export_context,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     return {
-        "report": txt_content,
-        "filename": f"image_comparison_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.txt",
+        "report": rendered,
+        "filename": f"image_comparison_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.{extension}",
+        "mime_type": mime_type,
     }
 
 
 @router.post("/export/video-comparison")
 def export_video_comparison(
     request: Request,
-    response_data: CompareVideoResponse,
+    payload: dict[str, Any],
+    format: str = "txt",
 ) -> dict[str, str]:
     """
     Exporta una comparación de video a formato TXT.
@@ -556,9 +685,19 @@ def export_video_comparison(
     con el contenido completo para descargar.
     """
     services = request.app.state.services
-    txt_content = services.export.format_video_comparison(response_data)
-    
+    response_payload, export_context = _extract_export_payload(payload)
+    response_data = _parse_response_model(response_payload, CompareVideoResponse)
+    try:
+        rendered, extension, mime_type = services.export.format_video_comparison(
+            response_data,
+            format=format,
+            export_context=export_context,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     return {
-        "report": txt_content,
-        "filename": f"video_comparison_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.txt",
+        "report": rendered,
+        "filename": f"video_comparison_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.{extension}",
+        "mime_type": mime_type,
     }

@@ -9,12 +9,12 @@
 <body>
     <main class="layout">
         <section class="card upload-panel">
-            <h1>Moondream2 Local</h1>
+            <h1>Descriptor (Local)</h1>
             <p class="subtitle">Descripcion de imagen/video en espanol con metricas semanticas.</p>
 
             <div class="tabs">
-                <button id="tab-image" class="tab active" type="button">Imagen</button>
-                <button id="tab-video" class="tab" type="button">Video</button>
+                <button id="tab-image" class="tab active" type="button">D. Imagen</button>
+                <button id="tab-video" class="tab" type="button">D. Video</button>
                 <button id="tab-compare" class="tab" type="button">Comparar</button>
             </div>
 
@@ -60,6 +60,20 @@
                         <label class="check-label"><input class="img-len-check" type="checkbox" value="normal" checked> Normal</label>
                         <label class="check-label"><input class="img-len-check" type="checkbox" value="long" checked> Larga</label>
                     </fieldset>
+                    <label>Modelo visual A
+                        <select name="visual_model_a" required>
+                            {% for model in vision_models %}
+                            <option value="{{ model }}" {% if model == default_visual_model %}selected{% endif %}>{{ model }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label>Modelo visual B
+                        <select name="visual_model_b" required>
+                            {% for model in vision_models %}
+                            <option value="{{ model }}">{{ model }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
                     <label>Referencia (opcional)
                         <textarea name="reference_text" rows="3" placeholder="Texto de referencia para metricas..."></textarea>
                     </label>
@@ -77,6 +91,20 @@
                         <label class="check-label"><input class="vid-len-check" type="checkbox" value="normal" checked> Normal</label>
                         <label class="check-label"><input class="vid-len-check" type="checkbox" value="long" checked> Larga</label>
                     </fieldset>
+                    <label>Modelo visual A
+                        <select name="visual_model_a" required>
+                            {% for model in vision_models %}
+                            <option value="{{ model }}" {% if model == default_visual_model %}selected{% endif %}>{{ model }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label>Modelo visual B
+                        <select name="visual_model_b" required>
+                            {% for model in vision_models %}
+                            <option value="{{ model }}">{{ model }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
                     <label>Referencia (opcional)
                         <textarea name="reference_text" rows="3" placeholder="Texto de referencia para metricas..."></textarea>
                     </label>
@@ -133,7 +161,14 @@
         <section class="card result-panel">
             <h2>Resultados</h2>
             <div id="result-actions" style="display:none; margin-bottom: 1rem;">
-                <button id="export-report-btn" type="button" class="ghost-btn">⬇ Descargar reporte TXT</button>
+                <label style="display:inline-flex; gap:0.5rem; align-items:center; margin-right:0.75rem;">
+                    Formato de exportacion
+                    <select id="export-format">
+                        <option value="txt" selected>TXT</option>
+                        <option value="csv">CSV</option>
+                    </select>
+                </label>
+                <button id="export-report-btn" type="button" class="ghost-btn">Descargar reporte</button>
             </div>
             <div id="result-json">
                 <pre id="result">Aun no hay resultados.</pre>
@@ -165,6 +200,7 @@
         const compareTableWrap = document.getElementById("compare-table-wrap");
         const resultActions = document.getElementById("result-actions");
         const exportReportBtn = document.getElementById("export-report-btn");
+        const exportFormatSelect = document.getElementById("export-format");
 
         const imageFile = document.getElementById("image-file");
         const videoFile = document.getElementById("video-file");
@@ -254,6 +290,69 @@
         const fmtMetric = (v) => (v != null) ? (v * 100).toFixed(1) + "%" : "—";
         const fmtSec = (v) => (v != null) ? v.toFixed(3) + " s" : "—";
 
+        function formDataToObject(fd) {
+            const out = {};
+            for (const [key, value] of fd.entries()) {
+                if (value instanceof File) {
+                    continue;
+                }
+                out[key] = value;
+            }
+            return out;
+        }
+
+        function extractFileMetadata(formElement) {
+            const fileInput = formElement.querySelector('input[type="file"]');
+            const file = fileInput && fileInput.files && fileInput.files[0];
+            if (!file) {
+                return null;
+            }
+            return {
+                filename: file.name,
+                content_type: file.type || "",
+                size: file.size,
+            };
+        }
+
+        function normalizeCompareImagePayload(data) {
+            if (Array.isArray(data.models)) {
+                return data;
+            }
+            const comparisons = Array.isArray(data.comparisons) ? data.comparisons : [];
+            const lengths = [...new Set(comparisons.map((c) => c.length).filter(Boolean))];
+            return {
+                models: [{
+                    visual_model: data.visual_model || "desconocido",
+                    vision_backend: data.vision_backend || "desconocido",
+                    comparisons,
+                }],
+                lengths,
+                translation_model: data.translation_model || "desconocido",
+                compute_device: data.compute_device || "desconocido",
+            };
+        }
+
+        function normalizeCompareVideoPayload(data) {
+            if (Array.isArray(data.models)) {
+                return data;
+            }
+            const comparisons = Array.isArray(data.comparisons) ? data.comparisons : [];
+            const lengths = [...new Set(comparisons.map((c) => c.length).filter(Boolean))];
+            return {
+                models: [{
+                    visual_model: data.visual_model || "desconocido",
+                    vision_backend: data.vision_backend || "desconocido",
+                    comparisons,
+                }],
+                lengths,
+                video_duration_seconds: data.video_duration_seconds || 0,
+                translation_model: data.translation_model || "desconocido",
+                compute_device: data.compute_device || "desconocido",
+                scene_threshold: data.scene_threshold,
+                sample_fps: data.sample_fps,
+            };
+        }
+
         function showCompare(html) {
             resultCompare.style.display = "";
             resultJson.style.display = "none";
@@ -331,6 +430,8 @@
         async function submit(endpoint, formElement, skipCaptionLength = false) {
             const fd = new FormData(formElement);
             appendConfigData(fd, skipCaptionLength);
+            const requestPayload = formDataToObject(fd);
+            const fileMetadata = extractFileMetadata(formElement);
             showCompare("<p>Procesando...</p>");
             try {
                 const response = await fetch(endpoint, { method: "POST", body: fd });
@@ -350,6 +451,14 @@
                     lastEndpointType = "describe-video";
                     showCompare(renderDescribeVideoResult(data));
                 }
+
+                lastExportPayload = {
+                    operation: lastEndpointType,
+                    request_payload: requestPayload,
+                    file_metadata: fileMetadata,
+                    response_payload: data,
+                    created_at: new Date().toISOString(),
+                };
                 
                 resultActions.style.display = "";
             } catch (err) {
@@ -363,6 +472,8 @@
             appendConfigData(fd, true);
             const checked = [...document.querySelectorAll("." + lengthsClass + ":checked")].map(cb => cb.value);
             fd.append("lengths", checked.length > 0 ? checked.join(",") : "short,normal,long");
+            const requestPayload = formDataToObject(fd);
+            const fileMetadata = extractFileMetadata(formElement);
             showCompare("<p>Procesando comparacion (puede tardar varios segundos)...</p>");
             try {
                 const response = await fetch(endpoint, { method: "POST", body: fd });
@@ -381,9 +492,21 @@
                     lastEndpointType = "compare-video";
                 }
 
+                const normalizedData = endpoint === "/api/compare-video"
+                    ? normalizeCompareVideoPayload(data)
+                    : normalizeCompareImagePayload(data);
+
+                lastExportPayload = {
+                    operation: lastEndpointType,
+                    request_payload: requestPayload,
+                    file_metadata: fileMetadata,
+                    response_payload: normalizedData,
+                    created_at: new Date().toISOString(),
+                };
+
                 showCompare(endpoint === "/api/compare-video"
-                    ? renderCompareVideoTable(data)
-                    : renderCompareImageTable(data));
+                    ? renderCompareVideoTable(normalizedData)
+                    : renderCompareImageTable(normalizedData));
                 resultActions.style.display = "";
             } catch (err) {
                 showCompare(`<p class="error-msg">Error: ${err.message}</p>`);
@@ -396,31 +519,47 @@
 
             let rows = "";
             let descRows = "";
-            for (const c of data.comparisons) {
-                const m = c.metrics;
-                rows += `<tr>
-                    <td><strong>${lengths[c.length] || c.length}</strong></td>
-                    <td>${fmtSec(c.inference_seconds)}</td>
-                    <td>${c.word_count}</td>
-                    <td>${c.persons_detected}</td>
-                    <td>${c.objects_detected}</td>
-                    <td>${m ? fmtMetric(m.bertscore_f1) : "-"}</td>
-                    <td>${m ? fmtMetric(m.semascore) : "-"}</td>
-                </tr>`;
+            const models = data.models || [];
+            for (const modelGroup of models) {
+                for (const c of modelGroup.comparisons || []) {
+                    const m = c.metrics;
+                    rows += `<tr>
+                        <td>${modelGroup.visual_model}</td>
+                        <td>${modelGroup.vision_backend}</td>
+                        <td><strong>${lengths[c.length] || c.length}</strong></td>
+                        <td>${fmtSec(c.inference_seconds)}</td>
+                        <td>${c.word_count}</td>
+                        <td>${c.persons_detected}</td>
+                        <td>${c.objects_detected}</td>
+                        <td>${m ? fmtMetric(m.bertscore_f1) : "-"}</td>
+                        <td>${m ? fmtMetric(m.semascore) : "-"}</td>
+                    </tr>`;
 
-                descRows += `<tr>
-                    <td><strong>${lengths[c.length] || c.length}</strong></td>
-                    <td class="desc-cell">${c.description_es}</td>
-                    <td class="audio-cell">${renderAudioPlayer(c.audio_url)}</td>
-                </tr>`;
+                    descRows += `<tr>
+                        <td>${modelGroup.visual_model}</td>
+                        <td><strong>${lengths[c.length] || c.length}</strong></td>
+                        <td class="desc-cell">${c.description_es}</td>
+                        <td class="audio-cell">${renderAudioPlayer(c.audio_url)}</td>
+                    </tr>`;
+                }
+            }
+
+            if (!rows) {
+                rows = `<tr><td colspan="9">No hay datos de comparación disponibles.</td></tr>`;
+            }
+
+            if (!descRows) {
+                descRows = `<tr><td colspan="4">No hay descripciones disponibles.</td></tr>`;
             }
 
             return `
-            <p class="compare-meta">Modelo visual: ${data.visual_model} (${data.vision_backend}) | Modelo traduccion: ${data.translation_model} | Dispositivo metricas: ${data.compute_device}</p>
+            <p class="compare-meta">Modelos comparados: ${(models.map(m => m.visual_model).join(" vs ")) || "N/D"} | Modelo traduccion: ${data.translation_model} | Dispositivo metricas: ${data.compute_device} | Longitudes: ${(data.lengths || []).join(", ")}</p>
             <div class="table-wrap">
             <table class="cmp-table">
                 <thead>
                     <tr>
+                        <th>Modelo</th>
+                        <th>Backend</th>
                         <th>Longitud</th>
                         <th>Tiempo</th>
                         <th>Palabras</th>
@@ -436,7 +575,7 @@
             <h3 class="small-title">Descripciones en espanol</h3>
             <div class="table-wrap">
             <table class="cmp-table">
-                <thead><tr><th>Longitud</th><th>Descripcion</th><th>Audiodescripcion</th></tr></thead>
+                <thead><tr><th>Modelo</th><th>Longitud</th><th>Descripcion</th><th>Audiodescripcion</th></tr></thead>
                 <tbody>${descRows}</tbody>
             </table>
             </div>`;
@@ -447,32 +586,48 @@
 
             let rows = "";
             let descRows = "";
-            for (const c of data.comparisons) {
-                const m = c.metrics;
-                rows += `<tr>
-                    <td><strong>${lengths[c.length] || c.length}</strong></td>
-                    <td>${fmtSec(c.inference_seconds)}</td>
-                    <td>${c.scene_count}</td>
-                    <td>${c.word_count}</td>
-                    <td>${c.persons_detected}</td>
-                    <td>${c.objects_detected}</td>
-                    <td>${m ? fmtMetric(m.bertscore_f1) : "-"}</td>
-                    <td>${m ? fmtMetric(m.semascore) : "-"}</td>
-                </tr>`;
+            const models = data.models || [];
+            for (const modelGroup of models) {
+                for (const c of modelGroup.comparisons || []) {
+                    const m = c.metrics;
+                    rows += `<tr>
+                        <td>${modelGroup.visual_model}</td>
+                        <td>${modelGroup.vision_backend}</td>
+                        <td><strong>${lengths[c.length] || c.length}</strong></td>
+                        <td>${fmtSec(c.inference_seconds)}</td>
+                        <td>${c.scene_count}</td>
+                        <td>${c.word_count}</td>
+                        <td>${c.persons_detected}</td>
+                        <td>${c.objects_detected}</td>
+                        <td>${m ? fmtMetric(m.bertscore_f1) : "-"}</td>
+                        <td>${m ? fmtMetric(m.semascore) : "-"}</td>
+                    </tr>`;
 
-                descRows += `<tr>
-                    <td><strong>${lengths[c.length] || c.length}</strong></td>
-                    <td class="desc-cell">${c.description_es || "Sin contenido"}</td>
-                    <td class="audio-cell">${renderAudioPlayer(c.audio_url)}</td>
-                </tr>`;
+                    descRows += `<tr>
+                        <td>${modelGroup.visual_model}</td>
+                        <td><strong>${lengths[c.length] || c.length}</strong></td>
+                        <td class="desc-cell">${c.description_es || "Sin contenido"}</td>
+                        <td class="audio-cell">${renderAudioPlayer(c.audio_url)}</td>
+                    </tr>`;
+                }
+            }
+
+            if (!rows) {
+                rows = `<tr><td colspan="10">No hay datos de comparación disponibles.</td></tr>`;
+            }
+
+            if (!descRows) {
+                descRows = `<tr><td colspan="4">No hay resúmenes disponibles.</td></tr>`;
             }
 
             return `
-            <p class="compare-meta">Modelo visual: ${data.visual_model} (${data.vision_backend}) | Modelo traduccion: ${data.translation_model} | Dispositivo metricas: ${data.compute_device} | Duracion video: ${data.video_duration_seconds}s</p>
+            <p class="compare-meta">Modelos comparados: ${(models.map(m => m.visual_model).join(" vs ")) || "N/D"} | Modelo traduccion: ${data.translation_model} | Dispositivo metricas: ${data.compute_device} | Duracion video: ${data.video_duration_seconds}s | Longitudes: ${(data.lengths || []).join(", ")}</p>
             <div class="table-wrap">
             <table class="cmp-table">
                 <thead>
                     <tr>
+                        <th>Modelo</th>
+                        <th>Backend</th>
                         <th>Longitud</th>
                         <th>Tiempo</th>
                         <th>Escenas</th>
@@ -489,7 +644,7 @@
             <h3 class="small-title">Resumen por longitud</h3>
             <div class="table-wrap">
             <table class="cmp-table">
-                <thead><tr><th>Longitud</th><th>Resumen</th><th>Audiodescripcion</th></tr></thead>
+                <thead><tr><th>Modelo</th><th>Longitud</th><th>Resumen</th><th>Audiodescripcion</th></tr></thead>
                 <tbody>${descRows}</tbody>
             </table>
             </div>`;
@@ -547,11 +702,10 @@
             }
         }
 
-        captureScreenBtn.addEventListener("click", captureScreen);
-
         // State global para exportación
         let lastResponseData = null;
         let lastEndpointType = null;
+        let lastExportPayload = null;
 
         // Función para descargar archivo TXT
         async function downloadReport() {
@@ -568,20 +722,33 @@
             };
 
             const endpoint = exportEndpoints[lastEndpointType];
+            const exportFormat = exportFormatSelect.value || "txt";
             if (!endpoint) {
                 alert("Tipo de operacion no reconocido.");
                 return;
             }
 
             try {
-                exportReportBtn.textContent = "⏳ Generando...";
+                exportReportBtn.textContent = "Generando reporte...";
                 exportReportBtn.disabled = true;
 
-                const response = await fetch(endpoint, {
+                const requestUrl = `${endpoint}?format=${encodeURIComponent(exportFormat)}`;
+                const primaryBody = lastExportPayload || lastResponseData;
+
+                let response = await fetch(requestUrl, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(lastResponseData),
+                    body: JSON.stringify(primaryBody),
                 });
+
+                // Compatibilidad: si el backend aun espera contrato antiguo, reintentar con respuesta plana.
+                if (!response.ok && primaryBody !== lastResponseData) {
+                    response = await fetch(requestUrl, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(lastResponseData),
+                    });
+                }
 
                 if (!response.ok) {
                     const error = await response.json();
@@ -589,7 +756,7 @@
                 }
 
                 const result = await response.json();
-                const blob = new Blob([result.report], { type: "text/plain;charset=utf-8" });
+                const blob = new Blob([result.report], { type: result.mime_type || "text/plain;charset=utf-8" });
                 const url = URL.createObjectURL(blob);
                 const link = document.createElement("a");
                 link.href = url;
@@ -601,7 +768,7 @@
             } catch (err) {
                 alert(`Error: ${err.message}`);
             } finally {
-                exportReportBtn.textContent = "⬇ Descargar reporte TXT";
+                exportReportBtn.textContent = "Descargar reporte";
                 exportReportBtn.disabled = false;
             }
         }
