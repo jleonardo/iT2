@@ -374,7 +374,7 @@
             <table class="cmp-table">
                 <thead><tr>
                     <th>Longitud</th><th>Tiempo</th><th>Palabras</th>
-                    <th>BERTScore F1</th><th>SeMaScore</th>
+                    <th>BERTScore F1</th><th>SeMaScore</th><th>COMET</th>
                 </tr></thead>
                 <tbody><tr>
                     <td><strong>${LENGTHS_LABEL[data.caption_length] || data.caption_length}</strong></td>
@@ -382,6 +382,7 @@
                     <td>${data.description_en.split(" ").length}</td>
                     <td>${m ? fmtMetric(m.bertscore_f1) : "—"}</td>
                     <td>${m ? fmtMetric(m.semascore) : "—"}</td>
+                    <td>${m ? fmtMetric(m.comet_score) : "—"}</td>
                 </tr></tbody>
             </table></div>
             <h3 class="small-title">Descripcion en espanol</h3>
@@ -407,7 +408,7 @@
             <table class="cmp-table">
                 <thead><tr>
                     <th>Longitud</th><th>Tiempo total</th><th>Escenas</th>
-                    <th>BERTScore F1</th><th>SeMaScore</th>
+                    <th>BERTScore F1</th><th>SeMaScore</th><th>COMET</th>
                 </tr></thead>
                 <tbody><tr>
                     <td><strong>${LENGTHS_LABEL[data.caption_length] || data.caption_length}</strong></td>
@@ -415,6 +416,7 @@
                     <td>${data.scene_count}</td>
                     <td>${m ? fmtMetric(m.bertscore_f1) : "—"}</td>
                     <td>${m ? fmtMetric(m.semascore) : "—"}</td>
+                    <td>${m ? fmtMetric(m.comet_score) : "—"}</td>
                 </tr></tbody>
             </table></div>
             <h3 class="small-title">Audiodescripcion</h3>
@@ -543,6 +545,7 @@
                         <td>${c.objects_detected}</td>
                         <td>${m ? fmtMetric(m.bertscore_f1) : "-"}</td>
                         <td>${m ? fmtMetric(m.semascore) : "-"}</td>
+                        <td>${m ? fmtMetric(m.comet_score) : "-"}</td>
                     </tr>`;
 
                     descRows += `<tr>
@@ -555,7 +558,7 @@
             }
 
             if (!rows) {
-                rows = `<tr><td colspan="9">No hay datos de comparación disponibles.</td></tr>`;
+                rows = `<tr><td colspan="10">No hay datos de comparación disponibles.</td></tr>`;
             }
 
             if (!descRows) {
@@ -577,6 +580,7 @@
                         <th>Obj. unicos</th>
                         <th>BERTScore F1</th>
                         <th>SeMaScore</th>
+                        <th>COMET</th>
                     </tr>
                 </thead>
                 <tbody>${rows}</tbody>
@@ -611,6 +615,7 @@
                         <td>${c.objects_detected}</td>
                         <td>${m ? fmtMetric(m.bertscore_f1) : "-"}</td>
                         <td>${m ? fmtMetric(m.semascore) : "-"}</td>
+                        <td>${m ? fmtMetric(m.comet_score) : "-"}</td>
                     </tr>`;
 
                     descRows += `<tr>
@@ -623,7 +628,7 @@
             }
 
             if (!rows) {
-                rows = `<tr><td colspan="10">No hay datos de comparación disponibles.</td></tr>`;
+                rows = `<tr><td colspan="11">No hay datos de comparación disponibles.</td></tr>`;
             }
 
             if (!descRows) {
@@ -646,6 +651,7 @@
                         <th>Obj. unicos</th>
                         <th>BERTScore F1</th>
                         <th>SeMaScore</th>
+                        <th>COMET</th>
                     </tr>
                 </thead>
                 <tbody>${rows}</tbody>

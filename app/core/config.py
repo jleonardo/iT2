@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     # Evaluation models (local paths).
     bertscore_model_path: Path = model_root / "bertscore-model"
     semascore_model_path: Path = model_root / "sentence-transformer-model"
+    comet_model_path: Path = model_root / "wmt22-comet-da"
+    enable_comet: bool = True
 
     model_backend: str = "auto"
     local_files_only: bool = True

@@ -75,6 +75,7 @@ class ExportService:
             f"BERTScore Recall:         {metrics.bertscore_recall:.4f}",
             f"BERTScore F1:             {metrics.bertscore_f1:.4f}",
             f"SemanticScore:            {metrics.semascore:.4f}",
+            f"COMET:                    {metrics.comet_score:.4f}" if metrics.comet_score is not None else "COMET:                    No disponible",
         ]
         return "\n".join(lines) + "\n"
 
@@ -121,6 +122,7 @@ class ExportService:
                         ["metrics.bertscore_recall", response.metrics.bertscore_recall],
                         ["metrics.bertscore_f1", response.metrics.bertscore_f1],
                         ["metrics.semascore", response.metrics.semascore],
+                        ["metrics.comet_score", response.metrics.comet_score],
                     ]
                 )
             if export_context:
@@ -208,6 +210,7 @@ class ExportService:
                         ["metrics", "", "bertscore_recall", response.metrics.bertscore_recall],
                         ["metrics", "", "bertscore_f1", response.metrics.bertscore_f1],
                         ["metrics", "", "semascore", response.metrics.semascore],
+                        ["metrics", "", "comet_score", response.metrics.comet_score],
                     ]
                 )
             if export_context:
@@ -295,6 +298,7 @@ class ExportService:
                 "bertscore_recall",
                 "bertscore_f1",
                 "semascore",
+                "comet_score",
                 "translation_model",
                 "compute_device",
             ]]
@@ -315,12 +319,13 @@ class ExportService:
                         comp.metrics.bertscore_recall if comp.metrics else "",
                         comp.metrics.bertscore_f1 if comp.metrics else "",
                         comp.metrics.semascore if comp.metrics else "",
+                        comp.metrics.comet_score if comp.metrics else "",
                         response.translation_model,
                         response.compute_device,
                     ])
             if export_context:
-                rows.append(["export_context", "", "", ExportService._json_inline(export_context), "", "", "", "", "", "", "", "", "", "", "", ""])
-            rows.append(["raw_json", "", "", json.dumps(payload, ensure_ascii=False), "", "", "", "", "", "", "", "", "", "", "", ""])
+                rows.append(["export_context", "", "", ExportService._json_inline(export_context), "", "", "", "", "", "", "", "", "", "", "", "", ""])
+            rows.append(["raw_json", "", "", json.dumps(payload, ensure_ascii=False), "", "", "", "", "", "", "", "", "", "", "", "", ""])
             return ExportService._build_export_result(ExportService._csv_to_string(rows), fmt)
 
         timestamp = datetime.now(timezone.utc).isoformat()
@@ -396,6 +401,7 @@ class ExportService:
                 "bertscore_recall",
                 "bertscore_f1",
                 "semascore",
+                "comet_score",
                 "video_duration_seconds",
                 "scene_threshold",
                 "sample_fps",
@@ -419,6 +425,7 @@ class ExportService:
                         comp.metrics.bertscore_recall if comp.metrics else "",
                         comp.metrics.bertscore_f1 if comp.metrics else "",
                         comp.metrics.semascore if comp.metrics else "",
+                        comp.metrics.comet_score if comp.metrics else "",
                         response.video_duration_seconds,
                         response.scene_threshold,
                         response.sample_fps,

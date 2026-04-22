@@ -151,7 +151,13 @@ def describe_image(
 
         metrics = None
         if reference_text:
-            metrics = services.metrics.evaluate(description_es, reference_text, device=compute_device)
+            metrics = services.metrics.evaluate(
+                description_es,
+                reference_text,
+                device=compute_device,
+                source_text=description_en,
+                mt_text=description_es,
+            )
 
         response_model = ImageDescriptionResponse(
             visual_model=visual_model,
@@ -269,7 +275,12 @@ def describe_video(
 @router.post("/evaluate")
 def evaluate(request: Request, payload: EvaluateRequest):
     services = request.app.state.services
-    return services.metrics.evaluate(payload.generated_text, payload.reference_text)
+    return services.metrics.evaluate(
+        payload.generated_text,
+        payload.reference_text,
+        source_text=payload.source_text,
+        mt_text=payload.generated_text,
+    )
 
 
 _EN_STOPWORDS = frozenset({
@@ -421,7 +432,13 @@ def compare_image(
 
                 metrics = None
                 if reference_text:
-                    metrics = services.metrics.evaluate(desc_es, reference_text, device=compute_device)
+                    metrics = services.metrics.evaluate(
+                        desc_es,
+                        reference_text,
+                        device=compute_device,
+                        source_text=desc_en,
+                        mt_text=desc_es,
+                    )
 
                 comparisons.append(
                     ComparisonEntry(

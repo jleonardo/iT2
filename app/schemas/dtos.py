@@ -14,6 +14,7 @@ class EvaluationScores(BaseModel):
     bertscore_recall: float = Field(ge=0.0, le=1.0)
     bertscore_f1: float = Field(ge=0.0, le=1.0)
     semascore: float = Field(ge=0.0, le=1.0)
+    comet_score: float | None = None
 
 
 class ImageDescriptionResponse(BaseModel):
@@ -50,6 +51,7 @@ class VideoDescriptionResponse(BaseModel):
 class EvaluateRequest(BaseModel):
     generated_text: str
     reference_text: str
+    source_text: str | None = None
 
 
 class TranslationModelList(BaseModel):

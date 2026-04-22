@@ -233,3 +233,20 @@ Para que funcione sin internet:
 3. Corre la app sin red.
 
 No se hacen llamadas remotas durante inferencia/traduccion/evaluacion cuando los modelos estan en disco local.
+
+## 14. Nota tecnica: COMET en video y propuesta por segmento
+
+- COMET requiere el triplete `src` (texto fuente en ingles), `mt` (traduccion al espanol) y `ref` (referencia en espanol).
+- En el flujo actual de descripcion de video, el valor de COMET puede mostrarse como `-`/`—` porque no siempre se envia `source_text` al calculo global de metricas.
+- En pruebas directas de `/api/evaluate` con `source_text`, COMET si se calcula correctamente.
+
+### Propuesta guardada
+
+Calcular COMET por segmento (escena) y mostrarlo junto a cada escena en la UI.
+
+Requisitos para implementarlo:
+- Conservar por escena tanto `description_en` (src) como `description_es` (mt).
+- Contar con referencia segmentada por escena (`ref`) para que el score sea confiable.
+- Extender DTOs, endpoint de video, render de tabla y exportes TXT/CSV con metrica por segmento.
+
+Si no existe referencia segmentada, se recomienda mantener fallback visible (`-`) para evitar scores engañosos.

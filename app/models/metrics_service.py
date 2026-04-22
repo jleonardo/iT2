@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import importlib
+from pathlib import Path
+from typing import Any
+
 import torch
 from bert_score import score as bertscore_score
 from sentence_transformers import SentenceTransformer, util
@@ -17,6 +21,41 @@ class MetricsService:
         self.settings = settings
         self.device = "mps" if torch.backends.mps.is_available() else "cpu"
         self._sentence_model: SentenceTransformer | None = None
+        self._comet_model: Any | None = None
+        self._comet_checked = False
+
+    def _resolve_comet_checkpoint(self) -> Path | None:
+        path = self.settings.comet_model_path
+        if path.is_file() and path.suffix == ".ckpt":
+            return path
+        if path.is_dir():
+            candidates = sorted(path.rglob("*.ckpt"))
+            if candidates:
+                return candidates[0]
+        return None
+
+    def _load_comet_model(self) -> Any | None:
+        if not self.settings.enable_comet:
+            return None
+        if self._comet_checked:
+            return self._comet_model
+
+        self._comet_checked = True
+        checkpoint = self._resolve_comet_checkpoint()
+        if checkpoint is None:
+            return None
+
+        try:
+            comet_module = importlib.import_module("comet")
+            load_from_checkpoint = getattr(comet_module, "load_from_checkpoint")
+        except Exception:
+            return None
+
+        try:
+            self._comet_model = load_from_checkpoint(str(checkpoint))
+        except Exception:
+            self._comet_model = None
+        return self._comet_model
 
     def _load_sentence_model(self) -> SentenceTransformer:
         if self._sentence_model is None:
@@ -28,6 +67,24 @@ class MetricsService:
 
     def _resolve_device(self, device: str | None) -> str:
         return device or self.device
+
+    def _comet_predict_attempts(self, preferred_device: str) -> list[dict[str, Any]]:
+        normalized = (preferred_device or "").lower()
+
+        if normalized == "mps" and torch.backends.mps.is_available():
+            return [
+                {"batch_size": 1, "progress_bar": False, "accelerator": "mps", "num_workers": 0},
+                {"batch_size": 1, "progress_bar": False, "gpus": 1, "num_workers": 0},
+                {"batch_size": 1, "progress_bar": False, "gpus": 0, "num_workers": 0},
+            ]
+
+        if normalized.startswith("cuda") and torch.cuda.is_available():
+            return [
+                {"batch_size": 1, "progress_bar": False, "gpus": 1, "num_workers": 0},
+                {"batch_size": 1, "progress_bar": False, "gpus": 0, "num_workers": 0},
+            ]
+
+        return [{"batch_size": 1, "progress_bar": False, "gpus": 0, "num_workers": 0}]
 
     def _bertscore_model_arg(self) -> str:
         """Return the model identifier to pass to bert-score.
@@ -75,17 +132,88 @@ class MetricsService:
         cosine = float(util.cos_sim(embeddings[0], embeddings[1]).item())
         return max(0.0, min(1.0, (cosine + 1.0) / 2.0))
 
+    @staticmethod
+    def _extract_comet_score(prediction: Any) -> float | None:
+        raw = prediction
+        if hasattr(prediction, "scores"):
+            raw = prediction.scores
+        elif isinstance(prediction, tuple) and prediction:
+            raw = prediction[0]
+
+        if isinstance(raw, (list, tuple)):
+            if not raw:
+                return None
+            raw = raw[0]
+
+        if hasattr(raw, "item"):
+            try:
+                raw = raw.item()
+            except Exception:
+                return None
+
+        try:
+            return float(raw)
+        except Exception:
+            return None
+
+    def comet_score(
+        self,
+        source_text: str | None,
+        mt_text: str,
+        reference_es: str,
+        device: str | None = None,
+    ) -> float | None:
+        if not source_text:
+            return None
+
+        model = self._load_comet_model()
+        if model is None:
+            return None
+
+        sample = [{"src": source_text, "mt": mt_text, "ref": reference_es}]
+        preferred_device = self._resolve_device(device)
+        predict_attempts = self._comet_predict_attempts(preferred_device)
+
+        try:
+            prediction = None
+            for kwargs in predict_attempts:
+                try:
+                    # COMET execution stays offline because only a local checkpoint is loaded.
+                    prediction = model.predict(sample, **kwargs)
+                    break
+                except TypeError:
+                    # Backward-compatible fallback for older COMET predict signatures.
+                    prediction = model.predict(sample, batch_size=1, progress_bar=False)
+                    break
+                except Exception:
+                    prediction = None
+                    continue
+            if prediction is None:
+                return None
+            return self._extract_comet_score(prediction)
+        except Exception:
+            return None
+
     def evaluate(
         self,
         generated_es: str,
         reference_es: str,
         device: str | None = None,
+        source_text: str | None = None,
+        mt_text: str | None = None,
     ) -> EvaluationScores:
         p, r, f1 = self.bertscore(generated_es, reference_es, device=device)
         sema = self.semascore(generated_es, reference_es, device=device)
+        comet = self.comet_score(
+            source_text=source_text,
+            mt_text=mt_text or generated_es,
+            reference_es=reference_es,
+            device=device,
+        )
         return EvaluationScores(
             bertscore_precision=p,
             bertscore_recall=r,
             bertscore_f1=f1,
             semascore=sema,
+            comet_score=comet,
         )

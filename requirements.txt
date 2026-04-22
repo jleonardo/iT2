@@ -10,6 +10,8 @@ transformers==4.46.3
 torch==2.5.1
 sentence-transformers==3.2.1
 bert-score==0.3.13
+unbabel-comet==2.2.2
+setuptools<81
 huggingface-hub==0.26.2
 mlx==0.18.1
 mlx-lm==0.18.1
