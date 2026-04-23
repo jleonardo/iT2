@@ -42,6 +42,8 @@ class VideoDescriptionResponse(BaseModel):
     caption_length: str
     translation_model: str
     scene_threshold: float
+    scene_detector: str = "hsv"
+    clip_threshold: float | None = None
     sample_fps: float
     total_inference_seconds: float
     compute_device: str
@@ -113,4 +115,6 @@ class CompareVideoResponse(BaseModel):
     translation_model: str
     compute_device: str
     scene_threshold: float
+    scene_detector: str = "hsv"
+    clip_threshold: float | None = None
     sample_fps: float

@@ -125,6 +125,16 @@
                 <label>Umbral cambio de escena (0-1)
                     <input type="number" id="scene_threshold" name="scene_threshold" step="0.01" min="0" max="1" value="0.35" title="Sensibilidad de corte: bajo detecta mas escenas; alto solo cambios fuertes." />
                 </label>
+                <label>Detector de escena
+                    <select id="scene_detector" name="scene_detector" title="Metodo para detectar cambios de escena: HSV clasico, CLIP semantico o hibrido.">
+                        <option value="hsv" selected>HSV (rapido)</option>
+                        <option value="clip">CLIP ViT-B/32</option>
+                        <option value="hybrid">Hibrido (HSV + CLIP)</option>
+                    </select>
+                </label>
+                <label>Umbral CLIP (0-1)
+                    <input type="number" id="clip_threshold" name="clip_threshold" step="0.01" min="0" max="1" value="0.18" title="Sensibilidad semantica CLIP: valores menores detectan mas cambios de contenido." />
+                </label>
                 <label>FPS de muestreo en video
                     <input type="number" id="sample_fps" name="sample_fps" step="0.1" min="0.2" max="5" value="1.0" title="Fotogramas analizados por segundo: mas FPS mejora cobertura pero sube costo." />
                 </label>
@@ -402,8 +412,10 @@
                     <td class="desc-cell">${scene.description_es}</td>
                 </tr>`;
             }
+            const detectorLabel = (data.scene_detector || "hsv").toUpperCase();
+            const clipInfo = data.clip_threshold != null ? ` | Umbral CLIP: ${Number(data.clip_threshold).toFixed(2)}` : "";
             return `
-            <p class="compare-meta">Modelo visual: ${data.visual_model} (${data.vision_backend}) | Modelo traduccion: ${data.translation_model} | Dispositivo: ${data.compute_device} | Longitud: ${LENGTHS_LABEL[data.caption_length] || data.caption_length} | Duracion: ${data.video_duration_seconds}s | Escenas: ${data.scene_count}</p>
+            <p class="compare-meta">Modelo visual: ${data.visual_model} (${data.vision_backend}) | Modelo traduccion: ${data.translation_model} | Dispositivo: ${data.compute_device} | Detector: ${detectorLabel}${clipInfo} | Longitud: ${LENGTHS_LABEL[data.caption_length] || data.caption_length} | Duracion: ${data.video_duration_seconds}s | Escenas: ${data.scene_count}</p>
             <div class="table-wrap">
             <table class="cmp-table">
                 <thead><tr>
@@ -597,6 +609,8 @@
 
         function renderCompareVideoTable(data) {
             const lengths = LENGTHS_LABEL;
+            const detectorLabel = (data.scene_detector || "hsv").toUpperCase();
+            const clipInfo = data.clip_threshold != null ? ` | Umbral CLIP: ${Number(data.clip_threshold).toFixed(2)}` : "";
 
             let rows = "";
             let descRows = "";
@@ -636,7 +650,7 @@
             }
 
             return `
-            <p class="compare-meta">Modelos comparados: ${(models.map(m => m.visual_model).join(" vs ")) || "N/D"} | Modelo traduccion: ${data.translation_model} | Dispositivo metricas: ${data.compute_device} | Duracion video: ${data.video_duration_seconds}s | Longitudes: ${(data.lengths || []).join(", ")}</p>
+            <p class="compare-meta">Modelos comparados: ${(models.map(m => m.visual_model).join(" vs ")) || "N/D"} | Modelo traduccion: ${data.translation_model} | Dispositivo metricas: ${data.compute_device} | Detector: ${detectorLabel}${clipInfo} | Duracion video: ${data.video_duration_seconds}s | Longitudes: ${(data.lengths || []).join(", ")}</p>
             <div class="table-wrap">
             <table class="cmp-table">
                 <thead>

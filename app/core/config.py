@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     comet_model_path: Path = model_root / "wmt22-comet-da"
     enable_comet: bool = True
 
+    # Scene detection models/settings (local paths).
+    clip_vit_b32_path: Path = model_root / "clip-vit-b-32"
+    scene_detector: str = "hsv"  # hsv | clip | hybrid
+    default_clip_scene_threshold: float = 0.18
+
     model_backend: str = "auto"
     local_files_only: bool = True
     auto_download_models: bool = True

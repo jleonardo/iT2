@@ -11,6 +11,7 @@ Proyecto autocontenido con arquitectura MVC para describir imagenes y videos en 
   - `qwen2-vl-2b` — Qwen2-VL 2B via Transformers en MPS (~4.4 GB, float16).
 - Descripcion de imagen JPG/PNG.
   - Descripcion de video (max 180s) con deteccion de escenas por histogramas HSV.
+- Deteccion de escenas configurable: `hsv`, `clip` (CLIP ViT-B/32) o `hybrid`.
 - Comparacion multi-longitud (short / normal / long) para imagen y video.
 - Traduccion local EN -> ES configurable (`opus_mt` o `nllb`).
 - Metricas:
@@ -86,6 +87,7 @@ El script descarga y convierte todos los modelos habilitados:
 Ademas descarga:
 - Modelos de traduccion: `Helsinki-NLP/opus-mt-en-es`, `facebook/nllb-200-distilled-600M`
 - Modelos para metricas: `bert-base-multilingual-cased`, `sentence-transformers/all-MiniLM-L6-v2`
+- Modelo para deteccion semantica de escenas: `openai/clip-vit-base-patch32`
 
 Si ya tienes los checkpoints descargados y solo necesitas reconvertir:
 
@@ -153,6 +155,8 @@ curl -X POST http://localhost:8000/api/describe-video \
   -F "video=@/ruta/video.mp4" \
   -F "visual_model=qwen2-vl-2b" \
   -F "scene_threshold=0.35" \
+  -F "scene_detector=hybrid" \
+  -F "clip_threshold=0.18" \
   -F "sample_fps=1.0" \
   -F "temperature=0.2" \
   -F "max_tokens=128" \
@@ -209,9 +213,11 @@ curl -X POST http://localhost:8000/api/evaluate \
 ## 11. Deteccion de escenas en video
 
 - Se muestrea el video a `sample_fps`.
-- Se calcula histograma HSV 2D entre frame anterior y actual.
-- Score de cambio: `1 - correlacion_histograma` (normalizado en [0, 1]).
-- Si score >= `scene_threshold`, se inicia nueva escena y se describe ese frame.
+- Se puede elegir detector con `scene_detector`:
+  - `hsv`: usa histograma HSV 2D entre frame anterior y actual.
+  - `clip`: usa distancia coseno entre embeddings visuales CLIP ViT-B/32.
+  - `hybrid`: combina score HSV y score CLIP.
+- Si CLIP no esta disponible localmente, el sistema hace fallback automatico a HSV.
 
 ## 12. Parametros configurables por usuario
 
@@ -222,6 +228,8 @@ curl -X POST http://localhost:8000/api/evaluate \
 | `max_tokens` | 16 – 1024 | LLaVA, Qwen2-VL | Limite maximo de tokens generados |
 | `caption_length` | short / normal / long | todos | Longitud semantica de la descripcion |
 | `scene_threshold` | 0.0 – 1.0 | solo video | Umbral de diferencia entre frames para nueva escena |
+| `scene_detector` | hsv / clip / hybrid | solo video | Metodo de deteccion de escenas |
+| `clip_threshold` | 0.0 – 1.0 | solo video | Umbral semantico para detector CLIP |
 | `sample_fps` | 0.2 – 5.0 | solo video | Fotogramas por segundo que se analizan |
 
 ## 13. Modo totalmente offline

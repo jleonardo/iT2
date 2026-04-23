@@ -188,6 +188,8 @@ def describe_video(
     max_tokens: int = Form(128, ge=16, le=1024),
     caption_length: str = Form("normal"),
     scene_threshold: float = Form(0.35, ge=0.0, le=1.0),
+    scene_detector: str = Form(settings.scene_detector),
+    clip_threshold: float = Form(settings.default_clip_scene_threshold, ge=0.0, le=1.0),
     sample_fps: float = Form(1.0, ge=0.2, le=5.0),
     translation_model: str = Form("opus_mt"),
     visual_model: str = Form(settings.default_visual_model),
@@ -202,6 +204,8 @@ def describe_video(
             "max_tokens": max_tokens,
             "caption_length": caption_length,
             "scene_threshold": scene_threshold,
+            "scene_detector": scene_detector,
+            "clip_threshold": clip_threshold,
             "sample_fps": sample_fps,
             "translation_model": translation_model,
             "visual_model": visual_model,
@@ -215,6 +219,8 @@ def describe_video(
         raise HTTPException(status_code=400, detail="Formato de video no soportado.")
     if compute_device not in {"mps", "cpu"}:
         raise HTTPException(status_code=400, detail="compute_device debe ser 'mps' o 'cpu'.")
+    if scene_detector not in {"hsv", "clip", "hybrid"}:
+        raise HTTPException(status_code=400, detail="scene_detector debe ser 'hsv', 'clip' o 'hybrid'.")
 
     services = request.app.state.services
     if visual_model not in services.moondream.available_models():
@@ -226,6 +232,8 @@ def describe_video(
         result = services.video.describe_video(
             video_path=str(temp_path),
             scene_threshold=scene_threshold,
+            scene_detector=scene_detector,
+            clip_threshold=clip_threshold,
             sample_fps=sample_fps,
             temperature=temperature,
             max_tokens=max_tokens,
@@ -255,6 +263,8 @@ def describe_video(
             caption_length=caption_length,
             translation_model=translation_model,
             scene_threshold=scene_threshold,
+            scene_detector=scene_detector,
+            clip_threshold=clip_threshold,
             sample_fps=sample_fps,
             total_inference_seconds=total_inference_seconds,
             compute_device=compute_device,
@@ -482,6 +492,8 @@ def compare_video(
     temperature: float = Form(0.2, ge=0.0, le=2.0),
     max_tokens: int = Form(128, ge=16, le=1024),
     scene_threshold: float = Form(0.35, ge=0.0, le=1.0),
+    scene_detector: str = Form(settings.scene_detector),
+    clip_threshold: float = Form(settings.default_clip_scene_threshold, ge=0.0, le=1.0),
     sample_fps: float = Form(1.0, ge=0.2, le=5.0),
     translation_model: str = Form("opus_mt"),
     visual_model: str = Form(settings.default_visual_model),
@@ -499,6 +511,8 @@ def compare_video(
             "temperature": temperature,
             "max_tokens": max_tokens,
             "scene_threshold": scene_threshold,
+            "scene_detector": scene_detector,
+            "clip_threshold": clip_threshold,
             "sample_fps": sample_fps,
             "translation_model": translation_model,
             "visual_model": visual_model,
@@ -515,6 +529,8 @@ def compare_video(
         raise HTTPException(status_code=400, detail="Formato de video no soportado.")
     if compute_device not in {"mps", "cpu"}:
         raise HTTPException(status_code=400, detail="compute_device debe ser 'mps' o 'cpu'.")
+    if scene_detector not in {"hsv", "clip", "hybrid"}:
+        raise HTTPException(status_code=400, detail="scene_detector debe ser 'hsv', 'clip' o 'hybrid'.")
 
     services = request.app.state.services
     available_models = services.moondream.available_models()
@@ -536,6 +552,8 @@ def compare_video(
                 result = services.video.describe_video(
                     video_path=str(temp_path),
                     scene_threshold=scene_threshold,
+                    scene_detector=scene_detector,
+                    clip_threshold=clip_threshold,
                     sample_fps=sample_fps,
                     temperature=temperature,
                     max_tokens=max_tokens,
@@ -582,6 +600,8 @@ def compare_video(
             translation_model=translation_model,
             compute_device=compute_device,
             scene_threshold=scene_threshold,
+            scene_detector=scene_detector,
+            clip_threshold=clip_threshold,
             sample_fps=sample_fps,
         )
         _append_log({**request_info, "status": "ok", "response": response_model.model_dump()})

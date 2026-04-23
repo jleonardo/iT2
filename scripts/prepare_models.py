@@ -41,6 +41,7 @@ def main() -> None:
     nllb_dir = models_dir / "translation-nllb-en-es"
     bertscore_dir = models_dir / "bertscore-model"
     semascore_dir = models_dir / "sentence-transformer-model"
+    clip_vit_b32_dir = models_dir / "clip-vit-b-32"
 
     # 1) Download source checkpoints once.
     download_model("vikhyatk/moondream2", moondream_hf_dir)
@@ -50,6 +51,7 @@ def main() -> None:
     download_model("facebook/nllb-200-distilled-600M", nllb_dir)
     download_model("bert-base-multilingual-cased", bertscore_dir)
     download_model("sentence-transformers/all-MiniLM-L6-v2", semascore_dir)
+    download_model("openai/clip-vit-base-patch32", clip_vit_b32_dir)
 
     # 2) Convert Moondream/LLaVA HF checkpoints to MLX format when available.
     conversion_ready = moondream_mlx_dir.exists()
