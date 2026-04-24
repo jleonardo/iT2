@@ -246,21 +246,35 @@ No se hacen llamadas remotas durante inferencia/traduccion/evaluacion cuando los
 
 ## 15. Audiodescripcion (TTS)
 
-- `audio_backend=system` usa `say` de macOS (voz configurable con `macos_voice`).
-- `audio_backend=bark` usa Bark local (`models/bark-small`) para sintetizar voz offline.
-- Si Bark no esta disponible localmente o falla, el servicio intenta fallback a `system`.
+### Backends disponibles
 
-Variables recomendadas en `.env`:
+- **`system`**: Usa comando nativo `say` de macOS (rápido, sin modelos adicionales).
+- **`coqui`**: Usa Coqui XTTS-v2 local (multiidioma, 17 idiomas soportados, offline).
+
+### Coqui XTTS-v2
+
+Modelo: [coqui/XTTS-v2](https://huggingface.co/coqui/XTTS-v2) (~2.8 GB)
+
+**Características:**
+- 17 idiomas: es (español), en (inglés), fr, de, it, pt, pl, tr, ru, nl, cs, ar, zh-cn, ja, hu, ko, hi
+- Síntesis offline completamente (local_files_only=true)
+- Voz por defecto de calidad natural
+- Clonación de voz opcional (requiere audio de referencia ~6s)
+
+**Variables en `.env`:**
 
 ```bash
-AUDIO_BACKEND=system
+AUDIO_BACKEND=coqui
+COQUI_MODEL_PATH=models/xtts-v2
+COQUI_LANGUAGE=es
+COQUI_USE_GPU=false
 MACOS_VOICE=Mónica
-BARK_MODEL_PATH=models/bark-small
-BARK_VOICE_PRESET=v2/es_speaker_0
-BARK_DEVICE=auto
-BARK_DO_SAMPLE=true
-BARK_TEMPERATURE=0.7
 ```
+
+**Notas:**
+- Si Coqui falla o no está disponible, fallback automático a `system`.
+- COQUI_USE_GPU=false recomendado en macOS por estabilidad (CPU funciona bien).
+- El modelo se descarga una sola vez a `models/xtts-v2/` y se reutiliza.
 
 ## 14. Nota tecnica: COMET en video y propuesta por segmento
 
