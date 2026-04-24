@@ -54,7 +54,15 @@ class Settings(BaseSettings):
     default_max_tokens: int = 128
     default_scene_threshold: float = 0.35
     default_sample_fps: float = 1.0
+
+    # Audio backend settings.
+    audio_backend: str = "system"  # system | bark
     macos_voice: str = "Mónica"
+    bark_model_path: Path = model_root / "bark-small"
+    bark_voice_preset: str = "v2/es_speaker_0"
+    bark_device: str = "auto"  # auto | mps | cpu
+    bark_do_sample: bool = True
+    bark_temperature: float = 0.7
     audio_output_dir: Path = base_dir / "app" / "views" / "static" / "generated_audio"
     audio_url_prefix: str = "/static/generated_audio"
 

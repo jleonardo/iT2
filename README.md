@@ -14,6 +14,7 @@ Proyecto autocontenido con arquitectura MVC para describir imagenes y videos en 
 - Deteccion de escenas configurable: `hsv`, `clip` (CLIP ViT-B/32) o `hybrid`.
 - Comparacion multi-longitud (short / normal / long) para imagen y video.
 - Traduccion local EN -> ES configurable (`opus_mt` o `nllb`).
+- Audiodescripcion local configurable: motor nativo de macOS (`say`) o Bark (`suno/bark-small`).
 - Metricas:
   - BERTScore sobre texto en espanol.
   - SeMaScore (similitud coseno de embeddings con `sentence-transformers`).
@@ -88,6 +89,7 @@ Ademas descarga:
 - Modelos de traduccion: `Helsinki-NLP/opus-mt-en-es`, `facebook/nllb-200-distilled-600M`
 - Modelos para metricas: `bert-base-multilingual-cased`, `sentence-transformers/all-MiniLM-L6-v2`
 - Modelo para deteccion semantica de escenas: `openai/clip-vit-base-patch32`
+- Modelo de TTS offline: `suno/bark-small`
 
 Si ya tienes los checkpoints descargados y solo necesitas reconvertir:
 
@@ -241,6 +243,24 @@ Para que funcione sin internet:
 3. Corre la app sin red.
 
 No se hacen llamadas remotas durante inferencia/traduccion/evaluacion cuando los modelos estan en disco local.
+
+## 15. Audiodescripcion (TTS)
+
+- `audio_backend=system` usa `say` de macOS (voz configurable con `macos_voice`).
+- `audio_backend=bark` usa Bark local (`models/bark-small`) para sintetizar voz offline.
+- Si Bark no esta disponible localmente o falla, el servicio intenta fallback a `system`.
+
+Variables recomendadas en `.env`:
+
+```bash
+AUDIO_BACKEND=system
+MACOS_VOICE=Mónica
+BARK_MODEL_PATH=models/bark-small
+BARK_VOICE_PRESET=v2/es_speaker_0
+BARK_DEVICE=auto
+BARK_DO_SAMPLE=true
+BARK_TEMPERATURE=0.7
+```
 
 ## 14. Nota tecnica: COMET en video y propuesta por segmento
 
