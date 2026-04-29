@@ -21,11 +21,13 @@ class Settings(BaseSettings):
     moondream_hf_path: Path = model_root / "moondream2-hf"
     llava_hf_path: Path = model_root / "llava-v1.5-7b-hf"
     qwen2_vl_hf_path: Path = model_root / "qwen2-vl-2b-hf"
+    qwen25_vl_3b_hf_path: Path = model_root / "qwen2.5-vl-3b-hf"
 
     # MLX VLM model directory (converted checkpoint).
     moondream_mlx_path: Path = model_root / "moondream2-mlx"
     llava_mlx_path: Path = model_root / "llava-v1.5-7b-mlx"
     qwen2_vl_mlx_path: Path = model_root / "qwen2-vl-2b-mlx"
+    qwen25_vl_3b_mlx_path: Path = model_root / "qwen2.5-vl-3b-mlx"
 
     # Translation models (local paths).
     translation_opus_path: Path = model_root / "translation-opus-en-es"

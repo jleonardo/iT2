@@ -22,7 +22,7 @@ class MoonDreamService:
         self._loaded: dict[str, dict[str, Any]] = {}
 
     def available_models(self) -> list[str]:
-        return ["moondream2", "llava-1.5-7b", "qwen2-vl-2b"]
+        return ["moondream2", "llava-1.5-7b", "qwen2-vl-2b", "qwen2.5-vl-3b"]
 
     def _repo_id_for(self, model_name: str) -> str:
         if model_name == "moondream2":
@@ -32,6 +32,8 @@ class MoonDreamService:
             return "llava-hf/llava-1.5-7b-hf"
         if model_name == "qwen2-vl-2b":
             return "Qwen/Qwen2-VL-2B-Instruct"
+        if model_name == "qwen2.5-vl-3b":
+            return "Qwen/Qwen2.5-VL-3B-Instruct"
         raise RuntimeError(f"Modelo visual no soportado: {model_name}")
 
     def _install_dep_if_allowed(self, import_name: str, package_name: str) -> bool:
@@ -99,6 +101,8 @@ class MoonDreamService:
             return self.settings.llava_mlx_path, self.settings.llava_hf_path
         if model_name == "qwen2-vl-2b":
             return self.settings.qwen2_vl_mlx_path, self.settings.qwen2_vl_hf_path
+        if model_name == "qwen2.5-vl-3b":
+            return self.settings.qwen25_vl_3b_mlx_path, self.settings.qwen25_vl_3b_hf_path
         raise RuntimeError(f"Modelo visual no soportado: {model_name}")
 
     def _load_model(self, model_name: str) -> None:
@@ -112,7 +116,7 @@ class MoonDreamService:
             preferred_backend = "transformers"
 
         # Qwen2-VL starts in transformers mode first for stable MPS rollout.
-        if model_name == "qwen2-vl-2b":
+        if model_name in {"qwen2-vl-2b", "qwen2.5-vl-3b"}:
             preferred_backend = "transformers"
 
         if preferred_backend not in {"auto", "mlx", "transformers"}:
@@ -190,6 +194,7 @@ class MoonDreamService:
                 LlavaForConditionalGeneration,
                 LlavaProcessor,
                 Qwen2VLForConditionalGeneration,
+                Qwen2_5_VLForConditionalGeneration,
             )
         except ImportError as exc:
             raise RuntimeError(
@@ -207,7 +212,7 @@ class MoonDreamService:
         if model_name == "llava-1.5-7b":
             # float32 en CPU; float16 causaria "Invalid buffer size" si MPS intenta un alloc de ~13 GB
             torch_dtype = torch.float32
-        elif model_name == "qwen2-vl-2b":
+        elif model_name in {"qwen2-vl-2b", "qwen2.5-vl-3b"}:
             torch_dtype = torch.float16 if torch.backends.mps.is_available() else torch.float32
         else:
             torch_dtype = torch.float16 if torch.backends.mps.is_available() else torch.float32
@@ -217,7 +222,7 @@ class MoonDreamService:
         # del modelo durante la carga, disparando "Invalid buffer size" en Apple Silicon.
         # Solución: cargar sin device_map, low_cpu_mem_usage=True, luego .to(device) manual.
         device_map: dict | None = None
-        if model_name not in {"llava-1.5-7b", "qwen2-vl-2b"}:
+        if model_name not in {"llava-1.5-7b", "qwen2-vl-2b", "qwen2.5-vl-3b"}:
             try:
                 import accelerate  # noqa: F401
                 device_map = {"": "mps"} if torch.backends.mps.is_available() else {"": "cpu"}
@@ -230,7 +235,7 @@ class MoonDreamService:
             "device_map": device_map,
         }
         # LLaVA y Qwen2-VL: carga capa a capa en RAM sin intermediarios MPS.
-        if model_name in {"llava-1.5-7b", "qwen2-vl-2b"}:
+        if model_name in {"llava-1.5-7b", "qwen2-vl-2b", "qwen2.5-vl-3b"}:
             load_kwargs["low_cpu_mem_usage"] = True
 
         if model_name == "moondream2":
@@ -250,6 +255,8 @@ class MoonDreamService:
                 model = LlavaForConditionalGeneration.from_pretrained(str(model_path), **load_kwargs)
             elif model_name == "qwen2-vl-2b":
                 model = Qwen2VLForConditionalGeneration.from_pretrained(str(model_path), **load_kwargs)
+            elif model_name == "qwen2.5-vl-3b":
+                model = Qwen2_5_VLForConditionalGeneration.from_pretrained(str(model_path), **load_kwargs)
             else:
                 model = AutoModelForCausalLM.from_pretrained(str(model_path), **load_kwargs)
         except Exception as exc:
@@ -268,7 +275,7 @@ class MoonDreamService:
             if model_name == "llava-1.5-7b":
                 # LLaVA permanece en CPU; nunca va a MPS.
                 model = model.to("cpu")
-            elif model_name == "qwen2-vl-2b" and torch.backends.mps.is_available():
+            elif model_name in {"qwen2-vl-2b", "qwen2.5-vl-3b"} and torch.backends.mps.is_available():
                 # Mover capa a capa a MPS para evitar la asignacion de un bloque contiguo de ~5 GB.
                 # Si aun falla (MPS sin memoria suficiente), queda en CPU.
                 try:
@@ -282,10 +289,10 @@ class MoonDreamService:
         model.eval()
 
         processor = None
-        if model_name == "qwen2-vl-2b":
+        if model_name in {"qwen2-vl-2b", "qwen2.5-vl-3b"}:
             try:
                 # max_pixels limita la resolucion de entrada para evitar activaciones MPS > limite.
-                # El default de Qwen2-VL (1280*28*28 ≈ 1M pixels) puede crear buffers de varios GB.
+                # Los defaults de Qwen2-VL/Qwen2.5-VL pueden crear buffers de varios GB.
                 # Con 512*28*28 ≈ 400k pixels cubre hasta ~840x480 sin saturar MPS.
                 processor = AutoProcessor.from_pretrained(
                     str(model_path),
@@ -295,7 +302,7 @@ class MoonDreamService:
                 )
             except Exception as exc:
                 raise RuntimeError(
-                    "No se pudo inicializar el processor de Qwen2-VL en backend transformers. "
+                    "No se pudo inicializar el processor de Qwen2-VL/Qwen2.5-VL en backend transformers. "
                     f"Error: {exc}"
                 ) from exc
 
@@ -352,7 +359,7 @@ class MoonDreamService:
 
         if model_name == "llava-1.5-7b":
             backend_name = "transformers-cpu"
-        elif model_name == "qwen2-vl-2b" and torch.backends.mps.is_available():
+        elif model_name in {"qwen2-vl-2b", "qwen2.5-vl-3b"} and torch.backends.mps.is_available():
             backend_name = "transformers-mps"
         else:
             backend_name = "transformers"
@@ -444,9 +451,9 @@ class MoonDreamService:
             output_text = processor.batch_decode(generated_only, skip_special_tokens=True)[0]
             return output_text.strip()
 
-        if backend in {"transformers", "transformers-cpu", "transformers-mps"} and kind == "qwen2-vl-2b":
+        if backend in {"transformers", "transformers-cpu", "transformers-mps"} and kind in {"qwen2-vl-2b", "qwen2.5-vl-3b"}:
             if processor is None:
-                raise RuntimeError("No se pudo inicializar el processor de Qwen2-VL en backend transformers.")
+                raise RuntimeError("No se pudo inicializar el processor de Qwen2-VL/Qwen2.5-VL en backend transformers.")
 
             messages = [
                 {
