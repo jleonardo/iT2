@@ -160,6 +160,19 @@
                         {% endfor %}
                     </select>
                 </label>
+                <label>Modelo de resumen final
+                    <select id="summary_model" name="summary_model" title="Modelo para generar el resumen final a partir de escenas.">
+                        {% for model in summary_models %}
+                        <option value="{{ model }}" {% if model == default_summary_model %}selected{% endif %}>{{ model }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>Temperatura resumen final
+                    <input type="number" id="summary_temperature" name="summary_temperature" step="0.05" min="0" max="2" value="0.2" title="Creatividad del resumen final." />
+                </label>
+                <label>Max tokens resumen final
+                    <input type="number" id="summary_max_tokens" name="summary_max_tokens" min="32" max="1024" value="160" title="Longitud maxima del resumen final." />
+                </label>
                 <label>Dispositivo de computo (metricas)
                     <select id="compute_device" name="compute_device" title="Hardware para metricas: MPS acelera, CPU es mas compatible.">
                         <option value="mps" selected>MPS (Apple Silicon)</option>
@@ -415,6 +428,9 @@
                 scene_detector: data.scene_detector,
                 clip_threshold: data.clip_threshold,
                 sample_fps: data.sample_fps,
+                summary_model: data.summary_model,
+                summary_temperature: data.summary_temperature,
+                summary_max_tokens: data.summary_max_tokens,
             };
         }
 
@@ -469,8 +485,9 @@
             }
             const detectorLabel = (data.scene_detector || "hsv").toUpperCase();
             const clipInfo = data.clip_threshold != null ? ` | Umbral CLIP: ${Number(data.clip_threshold).toFixed(2)}` : "";
+            const summaryBackend = data.summary_backend || "none";
             return `
-            <p class="compare-meta">Modelo visual: ${data.visual_model} (${data.vision_backend}) | Modelo traduccion: ${data.translation_model} | Dispositivo: ${data.compute_device} | Longitud: ${LENGTHS_LABEL[data.caption_length] || data.caption_length} | Temperatura: ${data.temperature} | Max tokens: ${data.max_tokens} | Detector: ${detectorLabel}${clipInfo} | Umbral escena: ${Number(data.scene_threshold).toFixed(2)} | FPS: ${Number(data.sample_fps).toFixed(2)} | Duracion: ${data.video_duration_seconds}s | Escenas: ${data.scene_count}</p>
+            <p class="compare-meta">Modelo visual: ${data.visual_model} (${data.vision_backend}) | Modelo traduccion: ${data.translation_model} | Modelo resumen: ${data.summary_model} (${summaryBackend}) | Temp resumen: ${data.summary_temperature} | Max tokens resumen: ${data.summary_max_tokens} | Dispositivo: ${data.compute_device} | Longitud: ${LENGTHS_LABEL[data.caption_length] || data.caption_length} | Temperatura: ${data.temperature} | Max tokens: ${data.max_tokens} | Detector: ${detectorLabel}${clipInfo} | Umbral escena: ${Number(data.scene_threshold).toFixed(2)} | FPS: ${Number(data.sample_fps).toFixed(2)} | Duracion: ${data.video_duration_seconds}s | Escenas: ${data.scene_count}</p>
             <div class="table-wrap">
             <table class="cmp-table">
                 <thead><tr>
@@ -488,6 +505,8 @@
             </table></div>
             <h3 class="small-title">Audiodescripcion</h3>
             <div class="audio-wrap">${renderAudioPlayer(data.audio_url)}</div>
+            <h3 class="small-title">Resumen final</h3>
+            <div class="desc-box">${data.final_summary_es || "Sin contenido"}</div>
             <h3 class="small-title">Escenas descritas</h3>
             <div class="table-wrap">
             <table class="cmp-table">
@@ -705,7 +724,7 @@
             }
 
             return `
-            <p class="compare-meta">Modelos comparados: ${(models.map(m => m.visual_model).join(" vs ")) || "N/D"} | Modelo traduccion: ${data.translation_model} | Dispositivo metricas: ${data.compute_device} | Temperatura: ${data.temperature} | Max tokens: ${data.max_tokens} | Detector: ${detectorLabel}${clipInfo} | Umbral escena: ${Number(data.scene_threshold).toFixed(2)} | FPS: ${Number(data.sample_fps).toFixed(2)} | Duracion video: ${data.video_duration_seconds}s | Longitudes: ${(data.lengths || []).join(", ")}</p>
+            <p class="compare-meta">Modelos comparados: ${(models.map(m => m.visual_model).join(" vs ")) || "N/D"} | Modelo traduccion: ${data.translation_model} | Modelo resumen: ${data.summary_model} | Temp resumen: ${data.summary_temperature} | Max tokens resumen: ${data.summary_max_tokens} | Dispositivo metricas: ${data.compute_device} | Temperatura: ${data.temperature} | Max tokens: ${data.max_tokens} | Detector: ${detectorLabel}${clipInfo} | Umbral escena: ${Number(data.scene_threshold).toFixed(2)} | FPS: ${Number(data.sample_fps).toFixed(2)} | Duracion video: ${data.video_duration_seconds}s | Longitudes: ${(data.lengths || []).join(", ")}</p>
             <div class="table-wrap">
             <table class="cmp-table">
                 <thead>

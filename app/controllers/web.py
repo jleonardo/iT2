@@ -17,6 +17,8 @@ def home(request: Request):
         context={
             "translation_models": services.translator.available_models(),
             "vision_models": services.moondream.available_models(),
+            "summary_models": services.summary.available_models(),
             "default_visual_model": services.settings.default_visual_model,
+            "default_summary_model": services.settings.default_summary_model,
         },
     )

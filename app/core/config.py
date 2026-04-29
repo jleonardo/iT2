@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     auto_download_models: bool = True
     auto_install_missing_deps: bool = False
     default_visual_model: str = "moondream2"
+    default_summary_model: str = "qwen2.5-instruct"
+    default_summary_temperature: float = 0.2
+    default_summary_max_tokens: int = 160
     llava_quantization: str = "none"
 
     max_video_seconds: int = 180

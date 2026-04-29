@@ -20,6 +20,7 @@ from app.schemas.dtos import (
     EvaluateRequest,
     ImageModelComparison,
     ImageDescriptionResponse,
+    SummaryModelList,
     TranslationModelList,
     VideoModelComparison,
     VideoComparisonEntry,
@@ -95,6 +96,12 @@ def translation_models(request: Request) -> TranslationModelList:
 def vision_models(request: Request) -> VisionModelList:
     services = request.app.state.services
     return VisionModelList(models=services.moondream.available_models())
+
+
+@router.get("/summary-models", response_model=SummaryModelList)
+def summary_models(request: Request) -> SummaryModelList:
+    services = request.app.state.services
+    return SummaryModelList(models=services.summary.available_models())
 
 
 @router.post("/describe-image", response_model=ImageDescriptionResponse)
@@ -193,6 +200,9 @@ def describe_video(
     sample_fps: float = Form(1.0, ge=0.2, le=5.0),
     translation_model: str = Form("opus_mt"),
     visual_model: str = Form(settings.default_visual_model),
+    summary_model: str = Form(settings.default_summary_model),
+    summary_temperature: float = Form(settings.default_summary_temperature, ge=0.0, le=2.0),
+    summary_max_tokens: int = Form(settings.default_summary_max_tokens, ge=32, le=1024),
     compute_device: str = Form("mps"),
     reference_text: str | None = Form(default=None),
 ) -> VideoDescriptionResponse:
@@ -209,6 +219,9 @@ def describe_video(
             "sample_fps": sample_fps,
             "translation_model": translation_model,
             "visual_model": visual_model,
+            "summary_model": summary_model,
+            "summary_temperature": summary_temperature,
+            "summary_max_tokens": summary_max_tokens,
             "compute_device": compute_device,
             "reference_text": reference_text,
         },
@@ -225,6 +238,8 @@ def describe_video(
     services = request.app.state.services
     if visual_model not in services.moondream.available_models():
         raise HTTPException(status_code=400, detail=f"visual_model no soportado: {visual_model}.")
+    if summary_model not in services.summary.available_models():
+        raise HTTPException(status_code=400, detail=f"summary_model no soportado: {summary_model}.")
     temp_path = _save_upload_temp(video)
 
     t0 = time.perf_counter()
@@ -244,12 +259,23 @@ def describe_video(
         total_inference_seconds = round(time.perf_counter() - t0, 3)
         vision_backend = services.moondream.backend_for_model(visual_model)
 
+        if summary_model == "qwen2.5-instruct" and visual_model == "qwen2.5-vl-3b":
+            services.moondream.unload_model(visual_model)
+
+        final_summary_es, summary_backend = services.summary.summarize(
+            scenes=result.scenes,
+            length=caption_length,
+            model_name=summary_model,
+            temperature=summary_temperature,
+            max_tokens=summary_max_tokens,
+        )
+
         metrics = None
         if reference_text:
-            generated_video_text = " ".join(scene.description_es for scene in result.scenes)
+            generated_video_text = final_summary_es
             metrics = services.metrics.evaluate(generated_video_text, reference_text, device=compute_device)
         else:
-            generated_video_text = " ".join(scene.description_es for scene in result.scenes)
+            generated_video_text = final_summary_es
 
         audio_url = _safe_audio_url(services, generated_video_text, f"video-{caption_length}")
 
@@ -259,6 +285,7 @@ def describe_video(
             video_duration_seconds=result.duration_seconds,
             scene_count=len(result.scenes),
             scenes=result.scenes,
+            final_summary_es=final_summary_es,
             audio_url=audio_url,
             caption_length=caption_length,
             temperature=temperature,
@@ -268,6 +295,10 @@ def describe_video(
             scene_detector=scene_detector,
             clip_threshold=clip_threshold,
             sample_fps=sample_fps,
+            summary_model=summary_model,
+            summary_backend=summary_backend,
+            summary_temperature=summary_temperature,
+            summary_max_tokens=summary_max_tokens,
             total_inference_seconds=total_inference_seconds,
             compute_device=compute_device,
             metrics=metrics,
@@ -501,6 +532,9 @@ def compare_video(
     sample_fps: float = Form(1.0, ge=0.2, le=5.0),
     translation_model: str = Form("opus_mt"),
     visual_model: str = Form(settings.default_visual_model),
+    summary_model: str = Form(settings.default_summary_model),
+    summary_temperature: float = Form(settings.default_summary_temperature, ge=0.0, le=2.0),
+    summary_max_tokens: int = Form(settings.default_summary_max_tokens, ge=32, le=1024),
     visual_model_a: str | None = Form(default=None),
     visual_model_b: str | None = Form(default=None),
     compute_device: str = Form("mps"),
@@ -520,6 +554,9 @@ def compare_video(
             "sample_fps": sample_fps,
             "translation_model": translation_model,
             "visual_model": visual_model,
+            "summary_model": summary_model,
+            "summary_temperature": summary_temperature,
+            "summary_max_tokens": summary_max_tokens,
             "visual_model_a": visual_model_a,
             "visual_model_b": visual_model_b,
             "compute_device": compute_device,
@@ -537,6 +574,8 @@ def compare_video(
         raise HTTPException(status_code=400, detail="scene_detector debe ser 'hsv', 'clip' o 'hybrid'.")
 
     services = request.app.state.services
+    if summary_model not in services.summary.available_models():
+        raise HTTPException(status_code=400, detail=f"summary_model no soportado: {summary_model}.")
     available_models = services.moondream.available_models()
     model_a, model_b = _parse_compare_models(
         visual_model=visual_model,
@@ -567,24 +606,33 @@ def compare_video(
                 )
                 inference_seconds = round(time.perf_counter() - t0, 3)
                 video_duration_seconds = result.duration_seconds
-                aggregated_es = " ".join(scene.description_es for scene in result.scenes)
-                audio_url = _safe_audio_url(services, aggregated_es, f"compare-video-{model_name}-{length}")
+                if summary_model == "qwen2.5-instruct" and model_name == "qwen2.5-vl-3b":
+                    services.moondream.unload_model(model_name)
+                final_summary_es, summary_backend = services.summary.summarize(
+                    scenes=result.scenes,
+                    length=length,
+                    model_name=summary_model,
+                    temperature=summary_temperature,
+                    max_tokens=summary_max_tokens,
+                )
+                audio_url = _safe_audio_url(services, final_summary_es, f"compare-video-{model_name}-{length}")
 
                 metrics = None
                 if reference_text:
-                    metrics = services.metrics.evaluate(aggregated_es, reference_text, device=compute_device)
+                    metrics = services.metrics.evaluate(final_summary_es, reference_text, device=compute_device)
 
                 comparisons.append(
                     VideoComparisonEntry(
                         length=length,
                         scene_count=len(result.scenes),
-                        description_es=aggregated_es,
+                        description_es=final_summary_es,
                         scenes=result.scenes,
+                        summary_backend=summary_backend,
                         audio_url=audio_url,
                         inference_seconds=inference_seconds,
-                        word_count=len(aggregated_es.split()),
-                        persons_detected=_count_person_mentions(aggregated_es),
-                        objects_detected=_count_content_words(aggregated_es),
+                        word_count=len(final_summary_es.split()),
+                        persons_detected=_count_person_mentions(final_summary_es),
+                        objects_detected=_count_content_words(final_summary_es),
                         metrics=metrics,
                     )
                 )
@@ -609,6 +657,9 @@ def compare_video(
             scene_detector=scene_detector,
             clip_threshold=clip_threshold,
             sample_fps=sample_fps,
+            summary_model=summary_model,
+            summary_temperature=summary_temperature,
+            summary_max_tokens=summary_max_tokens,
         )
         _append_log({**request_info, "status": "ok", "response": response_model.model_dump()})
         return response_model

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import gc
 import re
 import shutil
 import subprocess
@@ -23,6 +24,18 @@ class MoonDreamService:
 
     def available_models(self) -> list[str]:
         return ["moondream2", "llava-1.5-7b", "qwen2-vl-2b", "qwen2.5-vl-3b"]
+
+    def unload_model(self, model_name: str) -> None:
+        slot = self._loaded.pop(model_name, None)
+        if slot is None:
+            return
+        slot.clear()
+        gc.collect()
+        if torch.backends.mps.is_available():
+            try:
+                torch.mps.empty_cache()
+            except Exception:
+                pass
 
     def _repo_id_for(self, model_name: str) -> str:
         if model_name == "moondream2":

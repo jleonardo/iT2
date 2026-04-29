@@ -194,6 +194,11 @@ class ExportService:
                     ["summary", "", "scene_detector", response.scene_detector],
                     ["summary", "", "clip_threshold", response.clip_threshold],
                     ["summary", "", "sample_fps", response.sample_fps],
+                    ["summary", "", "summary_model", response.summary_model],
+                    ["summary", "", "summary_backend", response.summary_backend],
+                    ["summary", "", "summary_temperature", response.summary_temperature],
+                    ["summary", "", "summary_max_tokens", response.summary_max_tokens],
+                    ["summary", "", "final_summary_es", response.final_summary_es],
                     ["summary", "", "total_inference_seconds", response.total_inference_seconds],
                     ["summary", "", "compute_device", response.compute_device],
                     ["summary", "", "audio_url", response.audio_url or ""],
@@ -230,9 +235,6 @@ class ExportService:
             scenes_text += f"\nESCENA {i} [{scene.timestamp} - {scene.timestamp_seconds:.2f}s]\n"
             scenes_text += f"{scene.description_es}\n"
         
-        # Descripción consolidada
-        consolidated_es = " ".join(scene.description_es for scene in response.scenes)
-        
         parts = [
             ExportService._format_header("REPORTE DE DESCRIPCIÓN DE VIDEO"),
             f"Generado: {timestamp}",
@@ -249,8 +251,8 @@ class ExportService:
             ExportService._format_section("DESCRIPCIÓN POR ESCENA"),
             scenes_text,
             
-            ExportService._format_section("DESCRIPCIÓN CONSOLIDADA EN ESPAÑOL"),
-            f"{consolidated_es}\n",
+            ExportService._format_section("RESUMEN FINAL EN ESPAÑOL"),
+            f"{response.final_summary_es}\n",
             
             ExportService._format_section("PARÁMETROS DE INFERENCIA"),
             f"Modelo visual:           {response.visual_model}",
@@ -263,6 +265,10 @@ class ExportService:
             f"Detector de escena:       {response.scene_detector}",
             f"Umbral CLIP:              {response.clip_threshold}",
             f"FPS de muestreo:          {response.sample_fps}",
+            f"Modelo de resumen final:  {response.summary_model}",
+            f"Backend resumen final:    {response.summary_backend}",
+            f"Temperatura resumen:      {response.summary_temperature}",
+            f"Max tokens resumen:       {response.summary_max_tokens}",
             f"Tiempo total de inferencia: {response.total_inference_seconds:.3f} segundos",
             "",
             
@@ -425,6 +431,10 @@ class ExportService:
                 "max_tokens",
                 "scene_detector",
                 "clip_threshold",
+                "summary_model",
+                "summary_temperature",
+                "summary_max_tokens",
+                "summary_backend",
             ]]
             for model_group in response.models:
                 for comp in model_group.comparisons:
@@ -453,6 +463,10 @@ class ExportService:
                         response.max_tokens,
                         response.scene_detector,
                         response.clip_threshold,
+                        response.summary_model,
+                        response.summary_temperature,
+                        response.summary_max_tokens,
+                        comp.summary_backend,
                     ])
                     for scene in comp.scenes:
                         rows.append([
@@ -479,6 +493,10 @@ class ExportService:
                             response.max_tokens,
                             response.scene_detector,
                             response.clip_threshold,
+                            response.summary_model,
+                            response.summary_temperature,
+                            response.summary_max_tokens,
+                            comp.summary_backend,
                         ])
             if export_context:
                 rows.append(["export_context", "", "", "", ExportService._json_inline(export_context), "", "", "", "", "", "", "", "", "", "", "", "", "", ""])
@@ -532,6 +550,9 @@ class ExportService:
             f"Detector de escena:       {response.scene_detector}",
             f"Umbral CLIP:              {response.clip_threshold}",
             f"FPS de muestreo:          {response.sample_fps}",
+            f"Modelo de resumen final:  {response.summary_model}",
+            f"Temperatura resumen:      {response.summary_temperature}",
+            f"Max tokens resumen:       {response.summary_max_tokens}",
             "",
 
             ExportService._format_section("CONTEXTO DE PRUEBA"),

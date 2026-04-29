@@ -38,6 +38,7 @@ class VideoDescriptionResponse(BaseModel):
     video_duration_seconds: float
     scene_count: int
     scenes: list[SceneDescription]
+    final_summary_es: str
     audio_url: str | None = None
     caption_length: str
     temperature: float
@@ -47,6 +48,10 @@ class VideoDescriptionResponse(BaseModel):
     scene_detector: str = "hsv"
     clip_threshold: float | None = None
     sample_fps: float
+    summary_model: str
+    summary_backend: str
+    summary_temperature: float
+    summary_max_tokens: int
     total_inference_seconds: float
     compute_device: str
     metrics: EvaluationScores | None = None
@@ -63,6 +68,10 @@ class TranslationModelList(BaseModel):
 
 
 class VisionModelList(BaseModel):
+    models: list[str]
+
+
+class SummaryModelList(BaseModel):
     models: list[str]
 
 
@@ -98,6 +107,7 @@ class VideoComparisonEntry(BaseModel):
     scene_count: int
     description_es: str
     scenes: list[SceneDescription] = Field(default_factory=list)
+    summary_backend: str = "none"
     audio_url: str | None = None
     inference_seconds: float
     word_count: int
@@ -124,3 +134,6 @@ class CompareVideoResponse(BaseModel):
     scene_detector: str = "hsv"
     clip_threshold: float | None = None
     sample_fps: float
+    summary_model: str
+    summary_temperature: float
+    summary_max_tokens: int
