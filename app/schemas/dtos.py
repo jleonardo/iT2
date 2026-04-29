@@ -40,6 +40,8 @@ class VideoDescriptionResponse(BaseModel):
     scenes: list[SceneDescription]
     audio_url: str | None = None
     caption_length: str
+    temperature: float
+    max_tokens: int
     translation_model: str
     scene_threshold: float
     scene_detector: str = "hsv"
@@ -85,6 +87,8 @@ class ImageModelComparison(BaseModel):
 class CompareImageResponse(BaseModel):
     models: list[ImageModelComparison]
     lengths: list[str]
+    temperature: float
+    max_tokens: int
     translation_model: str
     compute_device: str
 
@@ -112,6 +116,8 @@ class CompareVideoResponse(BaseModel):
     models: list[VideoModelComparison]
     lengths: list[str]
     video_duration_seconds: float
+    temperature: float
+    max_tokens: int
     translation_model: str
     compute_device: str
     scene_threshold: float

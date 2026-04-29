@@ -145,6 +145,7 @@
                         <option value="long">Larga</option>
                     </select>
                 </label>
+                <p id="profile-hint" class="config-hint" aria-live="polite">Perfil normal activo: min tokens 96, temperatura 0.2, max_pixels de referencia 512 x 28 x 28.</p>
                 <label>Modelo visual
                     <select id="visual_model" name="visual_model" title="Modelo que analiza imagen/video: cambia velocidad, calidad y memoria.">
                         {% for model in vision_models %}
@@ -223,6 +224,50 @@
         const previewCompareVideo = document.getElementById("preview-compare-video");
 
         const captureScreenBtn = document.getElementById("capture-screen");
+        const captionLengthInput = document.getElementById("caption_length");
+        const maxTokensInput = document.getElementById("max_tokens");
+        const temperatureInput = document.getElementById("temperature");
+        const sceneDetectorInput = document.getElementById("scene_detector");
+        const clipThresholdInput = document.getElementById("clip_threshold");
+        const profileHint = document.getElementById("profile-hint");
+
+        const DESCRIPTION_MINIMUMS = {
+            short: {
+                max_tokens: 48,
+                temperature: 0.2,
+                max_pixels_ref: "384 x 28 x 28",
+                scene_detector: "hsv",
+                clip_threshold: 0.18,
+            },
+            normal: {
+                max_tokens: 96,
+                temperature: 0.2,
+                max_pixels_ref: "512 x 28 x 28",
+                scene_detector: "hybrid",
+                clip_threshold: 0.18,
+            },
+            long: {
+                max_tokens: 160,
+                temperature: 0.2,
+                max_pixels_ref: "640 x 28 x 28",
+                scene_detector: "hybrid",
+                clip_threshold: 0.15,
+            },
+        };
+
+        function applyDescriptionMinimums(length) {
+            const profile = DESCRIPTION_MINIMUMS[length] || DESCRIPTION_MINIMUMS.normal;
+
+            maxTokensInput.value = String(profile.max_tokens);
+            maxTokensInput.min = String(profile.max_tokens);
+
+            temperatureInput.value = Number(profile.temperature).toFixed(1);
+            sceneDetectorInput.value = profile.scene_detector;
+            clipThresholdInput.value = Number(profile.clip_threshold).toFixed(2);
+
+            const profileLabel = LENGTHS_LABEL[length] || "Normal";
+            profileHint.textContent = `Perfil ${profileLabel.toLowerCase()} activo: min tokens ${profile.max_tokens}, temperatura ${profile.temperature}, detector ${profile.scene_detector.toUpperCase()}, umbral CLIP ${profile.clip_threshold.toFixed(2)}, max_pixels de referencia ${profile.max_pixels_ref}.`;
+        }
 
         function activate(kind) {
             const imageActive = kind === "image";
@@ -300,6 +345,12 @@
         const fmtMetric = (v) => (v != null) ? (v * 100).toFixed(1) + "%" : "—";
         const fmtSec = (v) => (v != null) ? v.toFixed(3) + " s" : "—";
 
+        captionLengthInput.addEventListener("change", (event) => {
+            applyDescriptionMinimums(event.target.value);
+        });
+
+        applyDescriptionMinimums(captionLengthInput.value);
+
         function formDataToObject(fd) {
             const out = {};
             for (const [key, value] of fd.entries()) {
@@ -356,9 +407,13 @@
                 }],
                 lengths,
                 video_duration_seconds: data.video_duration_seconds || 0,
+                temperature: data.temperature,
+                max_tokens: data.max_tokens,
                 translation_model: data.translation_model || "desconocido",
                 compute_device: data.compute_device || "desconocido",
                 scene_threshold: data.scene_threshold,
+                scene_detector: data.scene_detector,
+                clip_threshold: data.clip_threshold,
                 sample_fps: data.sample_fps,
             };
         }
@@ -379,7 +434,7 @@
         function renderDescribeImageResult(data) {
             const m = data.metrics;
             return `
-            <p class="compare-meta">Modelo visual: ${data.visual_model} (${data.vision_backend}) | Modelo traduccion: ${data.translation_model} | Dispositivo: ${data.compute_device} | Longitud: ${LENGTHS_LABEL[data.caption_length] || data.caption_length}</p>
+            <p class="compare-meta">Modelo visual: ${data.visual_model} (${data.vision_backend}) | Modelo traduccion: ${data.translation_model} | Dispositivo: ${data.compute_device} | Longitud: ${LENGTHS_LABEL[data.caption_length] || data.caption_length} | Temperatura: ${data.temperature} | Max tokens: ${data.max_tokens}</p>
             <div class="table-wrap">
             <table class="cmp-table">
                 <thead><tr>
@@ -415,7 +470,7 @@
             const detectorLabel = (data.scene_detector || "hsv").toUpperCase();
             const clipInfo = data.clip_threshold != null ? ` | Umbral CLIP: ${Number(data.clip_threshold).toFixed(2)}` : "";
             return `
-            <p class="compare-meta">Modelo visual: ${data.visual_model} (${data.vision_backend}) | Modelo traduccion: ${data.translation_model} | Dispositivo: ${data.compute_device} | Detector: ${detectorLabel}${clipInfo} | Longitud: ${LENGTHS_LABEL[data.caption_length] || data.caption_length} | Duracion: ${data.video_duration_seconds}s | Escenas: ${data.scene_count}</p>
+            <p class="compare-meta">Modelo visual: ${data.visual_model} (${data.vision_backend}) | Modelo traduccion: ${data.translation_model} | Dispositivo: ${data.compute_device} | Longitud: ${LENGTHS_LABEL[data.caption_length] || data.caption_length} | Temperatura: ${data.temperature} | Max tokens: ${data.max_tokens} | Detector: ${detectorLabel}${clipInfo} | Umbral escena: ${Number(data.scene_threshold).toFixed(2)} | FPS: ${Number(data.sample_fps).toFixed(2)} | Duracion: ${data.video_duration_seconds}s | Escenas: ${data.scene_count}</p>
             <div class="table-wrap">
             <table class="cmp-table">
                 <thead><tr>
@@ -578,7 +633,7 @@
             }
 
             return `
-            <p class="compare-meta">Modelos comparados: ${(models.map(m => m.visual_model).join(" vs ")) || "N/D"} | Modelo traduccion: ${data.translation_model} | Dispositivo metricas: ${data.compute_device} | Longitudes: ${(data.lengths || []).join(", ")}</p>
+            <p class="compare-meta">Modelos comparados: ${(models.map(m => m.visual_model).join(" vs ")) || "N/D"} | Modelo traduccion: ${data.translation_model} | Dispositivo metricas: ${data.compute_device} | Temperatura: ${data.temperature} | Max tokens: ${data.max_tokens} | Longitudes: ${(data.lengths || []).join(", ")}</p>
             <div class="table-wrap">
             <table class="cmp-table">
                 <thead>
@@ -650,7 +705,7 @@
             }
 
             return `
-            <p class="compare-meta">Modelos comparados: ${(models.map(m => m.visual_model).join(" vs ")) || "N/D"} | Modelo traduccion: ${data.translation_model} | Dispositivo metricas: ${data.compute_device} | Detector: ${detectorLabel}${clipInfo} | Duracion video: ${data.video_duration_seconds}s | Longitudes: ${(data.lengths || []).join(", ")}</p>
+            <p class="compare-meta">Modelos comparados: ${(models.map(m => m.visual_model).join(" vs ")) || "N/D"} | Modelo traduccion: ${data.translation_model} | Dispositivo metricas: ${data.compute_device} | Temperatura: ${data.temperature} | Max tokens: ${data.max_tokens} | Detector: ${detectorLabel}${clipInfo} | Umbral escena: ${Number(data.scene_threshold).toFixed(2)} | FPS: ${Number(data.sample_fps).toFixed(2)} | Duracion video: ${data.video_duration_seconds}s | Longitudes: ${(data.lengths || []).join(", ")}</p>
             <div class="table-wrap">
             <table class="cmp-table">
                 <thead>

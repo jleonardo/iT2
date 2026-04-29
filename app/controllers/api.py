@@ -261,6 +261,8 @@ def describe_video(
             scenes=result.scenes,
             audio_url=audio_url,
             caption_length=caption_length,
+            temperature=temperature,
+            max_tokens=max_tokens,
             translation_model=translation_model,
             scene_threshold=scene_threshold,
             scene_detector=scene_detector,
@@ -475,6 +477,8 @@ def compare_image(
         response_model = CompareImageResponse(
             models=model_groups,
             lengths=parsed_lengths,
+            temperature=temperature,
+            max_tokens=max_tokens,
             translation_model=translation_model,
             compute_device=compute_device,
         )
@@ -597,6 +601,8 @@ def compare_video(
             models=model_groups,
             lengths=parsed_lengths,
             video_duration_seconds=video_duration_seconds,
+            temperature=temperature,
+            max_tokens=max_tokens,
             translation_model=translation_model,
             compute_device=compute_device,
             scene_threshold=scene_threshold,

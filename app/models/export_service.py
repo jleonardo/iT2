@@ -187,8 +187,12 @@ class ExportService:
                     ["summary", "", "video_duration_seconds", response.video_duration_seconds],
                     ["summary", "", "scene_count", response.scene_count],
                     ["summary", "", "caption_length", response.caption_length],
+                    ["summary", "", "temperature", response.temperature],
+                    ["summary", "", "max_tokens", response.max_tokens],
                     ["summary", "", "translation_model", response.translation_model],
                     ["summary", "", "scene_threshold", response.scene_threshold],
+                    ["summary", "", "scene_detector", response.scene_detector],
+                    ["summary", "", "clip_threshold", response.clip_threshold],
                     ["summary", "", "sample_fps", response.sample_fps],
                     ["summary", "", "total_inference_seconds", response.total_inference_seconds],
                     ["summary", "", "compute_device", response.compute_device],
@@ -251,10 +255,14 @@ class ExportService:
             ExportService._format_section("PARÁMETROS DE INFERENCIA"),
             f"Modelo visual:           {response.visual_model}",
             f"Backend visual:          {response.vision_backend}",
-            f"Temperatura (implícita):  variable por escena",
-            f"Máximo de tokens:         variable por escena",
+            f"Temperatura:             {response.temperature}",
+            f"Máximo de tokens:        {response.max_tokens}",
             f"Modelo de traducción:     {response.translation_model}",
             f"Dispositivo de cómputo:   {response.compute_device}",
+            f"Umbral de escena:         {response.scene_threshold}",
+            f"Detector de escena:       {response.scene_detector}",
+            f"Umbral CLIP:              {response.clip_threshold}",
+            f"FPS de muestreo:          {response.sample_fps}",
             f"Tiempo total de inferencia: {response.total_inference_seconds:.3f} segundos",
             "",
             
@@ -301,6 +309,8 @@ class ExportService:
                 "comet_score",
                 "translation_model",
                 "compute_device",
+                "temperature",
+                "max_tokens",
             ]]
             for model_group in response.models:
                 for comp in model_group.comparisons:
@@ -322,6 +332,8 @@ class ExportService:
                         comp.metrics.comet_score if comp.metrics else "",
                         response.translation_model,
                         response.compute_device,
+                        response.temperature,
+                        response.max_tokens,
                     ])
             if export_context:
                 rows.append(["export_context", "", "", ExportService._json_inline(export_context), "", "", "", "", "", "", "", "", "", "", "", "", ""])
@@ -362,6 +374,8 @@ class ExportService:
             ExportService._format_section("PARÁMETROS GENERALES"),
             f"Modelo de traducción:     {response.translation_model}",
             f"Dispositivo de cómputo:   {response.compute_device}",
+            f"Temperatura:              {response.temperature}",
+            f"Máximo de tokens:         {response.max_tokens}",
             "",
 
             ExportService._format_section("CONTEXTO DE PRUEBA"),
@@ -407,6 +421,10 @@ class ExportService:
                 "sample_fps",
                 "translation_model",
                 "compute_device",
+                "temperature",
+                "max_tokens",
+                "scene_detector",
+                "clip_threshold",
             ]]
             for model_group in response.models:
                 for comp in model_group.comparisons:
@@ -431,6 +449,10 @@ class ExportService:
                         response.sample_fps,
                         response.translation_model,
                         response.compute_device,
+                        response.temperature,
+                        response.max_tokens,
+                        response.scene_detector,
+                        response.clip_threshold,
                     ])
                     for scene in comp.scenes:
                         rows.append([
@@ -453,6 +475,10 @@ class ExportService:
                             response.sample_fps,
                             response.translation_model,
                             response.compute_device,
+                            response.temperature,
+                            response.max_tokens,
+                            response.scene_detector,
+                            response.clip_threshold,
                         ])
             if export_context:
                 rows.append(["export_context", "", "", "", ExportService._json_inline(export_context), "", "", "", "", "", "", "", "", "", "", "", "", "", ""])
@@ -500,7 +526,11 @@ class ExportService:
             ExportService._format_section("PARÁMETROS GENERALES"),
             f"Modelo de traducción:     {response.translation_model}",
             f"Dispositivo de cómputo:   {response.compute_device}",
+            f"Temperatura:              {response.temperature}",
+            f"Máximo de tokens:         {response.max_tokens}",
             f"Umbral de cambio:         {response.scene_threshold}",
+            f"Detector de escena:       {response.scene_detector}",
+            f"Umbral CLIP:              {response.clip_threshold}",
             f"FPS de muestreo:          {response.sample_fps}",
             "",
 
