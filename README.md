@@ -1,13 +1,12 @@
-# Vision API Local (Moondream2 · LLaVA 1.5 · Qwen2-VL + FastAPI + CV)
+# Vision API Local (Moondream2 · Qwen2-VL + FastAPI + CV)
 
 Proyecto autocontenido con arquitectura MVC para describir imagenes y videos en espanol usando multiples modelos de vision-lenguaje locales, deteccion de escenas con OpenCV y evaluacion semantica (BERTScore + SeMaScore).
 
 ## 1. Caracteristicas
 
 - Ejecucion local/offline despues de la descarga inicial de modelos.
-- **Tres modelos de vision-lenguaje seleccionables desde la UI:**
+- **Modelos de vision-lenguaje seleccionables desde la UI:**
   - `moondream2` — modelo ligero via MLX (Apple Silicon nativo, ~2 GB).
-  - `llava-1.5-7b` — LLaVA 1.5 7B via Transformers en CPU (~13 GB, float32).
   - `qwen2-vl-2b` — Qwen2-VL 2B via Transformers en MPS (~4.4 GB, float16).
 - Descripcion de imagen JPG/PNG.
   - Descripcion de video (max 180s) con deteccion de escenas por histogramas HSV.
@@ -82,7 +81,6 @@ El script descarga y convierte todos los modelos habilitados:
 | Modelo | Repositorio HF | Tamano aprox. | Backend |
 |---|---|---|---|
 | moondream2 | `vikhyatk/moondream2` | ~2 GB | MLX |
-| llava-1.5-7b | `llava-hf/llava-1.5-7b-hf` | ~13 GB | Transformers / CPU |
 | qwen2-vl-2b | `Qwen/Qwen2-VL-2B-Instruct` | ~4.4 GB | Transformers / MPS |
 
 Ademas descarga:
@@ -148,7 +146,7 @@ curl -X POST http://localhost:8000/api/describe-image \
   -F "reference_text=Una persona caminando por un parque"
 ```
 
-`visual_model` puede ser `moondream2`, `llava-1.5-7b` o `qwen2-vl-2b`.
+`visual_model` puede ser `moondream2` o `qwen2-vl-2b`.
 
 ### Describir video
 
@@ -180,26 +178,24 @@ curl -X POST http://localhost:8000/api/evaluate \
 
 ## 8. Modelos de vision-lenguaje: diferencias y uso recomendado
 
-| | moondream2 | llava-1.5-7b | qwen2-vl-2b |
-|---|---|---|---|
-| **Backend** | MLX | Transformers (CPU) | Transformers (MPS) |
-| **Dispositivo** | MPS (Apple Silicon) | CPU | MPS → CPU (fallback) |
-| **Precision** | float16 | float32 | float16 |
-| **Tamano en disco** | ~2 GB | ~13 GB | ~4.4 GB |
-| **Velocidad** | Muy rapida | Lenta (~min/imagen) | Rapida (~5-15 s) |
-| **Calidad** | Buena (captions) | Alta (razonamiento) | Alta (vision general) |
-| **temperatura** | Ignorada | Aplicada | Aplicada |
-| **max_tokens** | Ignorado | Aplicado | Aplicado |
-| **caption_length** | Controlado por modelo | Instruccion de prompt | Instruccion de prompt |
-
-**Nota sobre LLaVA en CPU**: el modelo se carga con `low_cpu_mem_usage=True` para evitar el error `Invalid buffer size` de Metal/MPS. La inferencia puede tardar varios minutos en CPU.
+| | moondream2 | qwen2-vl-2b |
+|---|---|---|
+| **Backend** | MLX | Transformers (MPS) |
+| **Dispositivo** | MPS (Apple Silicon) | MPS → CPU (fallback) |
+| **Precision** | float16 | float16 |
+| **Tamano en disco** | ~2 GB | ~4.4 GB |
+| **Velocidad** | Muy rapida | Rapida (~5-15 s) |
+| **Calidad** | Buena (captions) | Alta (vision general) |
+| **temperatura** | Ignorada | Aplicada |
+| **max_tokens** | Ignorado | Aplicado |
+| **caption_length** | Controlado por modelo | Instruccion de prompt |
 
 **Nota sobre Qwen2-VL en MPS**: se carga en RAM primero (sin `device_map`) y luego se mueve capa a capa a MPS para evitar la asignacion de un buffer contiguo de ~5 GB que causa el mismo error de Metal.
 
 ## 9. Como se adapto Moondream2 a MLX
 
 - La inferencia VLM se encapsula en `app/models/moondream_service.py`.
-- El servicio soporta tres modelos: `moondream2` (MLX), `llava-1.5-7b` (Transformers/CPU), `qwen2-vl-2b` (Transformers/MPS).
+- El servicio soporta dos modelos: `moondream2` (MLX) y `qwen2-vl-2b` (Transformers/MPS).
 - `moondream2` exige backend `mlx` y carga checkpoint convertido desde `models/moondream2-mlx` usando `mlx-vlm`.
 - El script `scripts/prepare_models.py` descarga todos los checkpoints HF y ejecuta conversion a MLX para moondream2.
 - Si cambia la CLI/version de `mlx-vlm`, ajusta ese comando segun la documentacion de tu version instalada.
@@ -225,9 +221,9 @@ curl -X POST http://localhost:8000/api/evaluate \
 
 | Parametro | Rango | Aplica a | Descripcion |
 |---|---|---|---|
-| `visual_model` | moondream2, llava-1.5-7b, qwen2-vl-2b | imagen + video | Modelo de vision a usar |
-| `temperature` | 0.0 – 2.0 | LLaVA, Qwen2-VL | Aleatoriedad de la generacion (0 = determinista) |
-| `max_tokens` | 16 – 1024 | LLaVA, Qwen2-VL | Limite maximo de tokens generados |
+| `visual_model` | moondream2, qwen2-vl-2b | imagen + video | Modelo de vision a usar |
+| `temperature` | 0.0 – 2.0 | Qwen2-VL | Aleatoriedad de la generacion (0 = determinista) |
+| `max_tokens` | 16 – 1024 | Qwen2-VL | Limite maximo de tokens generados |
 | `caption_length` | short / normal / long | todos | Longitud semantica de la descripcion |
 | `scene_threshold` | 0.0 – 1.0 | solo video | Umbral de diferencia entre frames para nueva escena |
 | `scene_detector` | hsv / clip / hybrid | solo video | Metodo de deteccion de escenas |

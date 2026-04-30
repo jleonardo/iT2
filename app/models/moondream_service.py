@@ -16,14 +16,14 @@ from app.core.config import Settings
 
 
 class MoonDreamService:
-    """Runs vision-language inference for Moondream2 and LLaVA 1.5 7B."""
+    """Runs vision-language inference for local vision models."""
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self._loaded: dict[str, dict[str, Any]] = {}
 
     def available_models(self) -> list[str]:
-        return ["moondream2", "llava-1.5-7b", "qwen2-vl-2b", "qwen2.5-vl-3b"]
+        return ["moondream2", "qwen2-vl-2b", "qwen2.5-vl-3b"]
 
     def unload_model(self, model_name: str) -> None:
         slot = self._loaded.pop(model_name, None)
@@ -40,9 +40,6 @@ class MoonDreamService:
     def _repo_id_for(self, model_name: str) -> str:
         if model_name == "moondream2":
             return "vikhyatk/moondream2"
-        if model_name == "llava-1.5-7b":
-            # HF-compatible LLaVA checkpoint for transformers multimodal loaders.
-            return "llava-hf/llava-1.5-7b-hf"
         if model_name == "qwen2-vl-2b":
             return "Qwen/Qwen2-VL-2B-Instruct"
         if model_name == "qwen2.5-vl-3b":
@@ -110,8 +107,6 @@ class MoonDreamService:
     def _model_paths(self, model_name: str) -> tuple[Path, Path]:
         if model_name == "moondream2":
             return self.settings.moondream_mlx_path, self.settings.moondream_hf_path
-        if model_name == "llava-1.5-7b":
-            return self.settings.llava_mlx_path, self.settings.llava_hf_path
         if model_name == "qwen2-vl-2b":
             return self.settings.qwen2_vl_mlx_path, self.settings.qwen2_vl_hf_path
         if model_name == "qwen2.5-vl-3b":
@@ -123,10 +118,6 @@ class MoonDreamService:
             return
 
         preferred_backend = self.settings.model_backend.lower().strip()
-
-        # LLaVA 1.5 7B is forced to transformers on CPU to avoid MPS OOM in Apple Silicon.
-        if model_name == "llava-1.5-7b":
-            preferred_backend = "transformers"
 
         # Qwen2-VL starts in transformers mode first for stable MPS rollout.
         if model_name in {"qwen2-vl-2b", "qwen2.5-vl-3b"}:
@@ -202,10 +193,6 @@ class MoonDreamService:
             from transformers import (
                 AutoModelForCausalLM,
                 AutoProcessor,
-                AutoTokenizer,
-                CLIPImageProcessor,
-                LlavaForConditionalGeneration,
-                LlavaProcessor,
                 Qwen2VLForConditionalGeneration,
                 Qwen2_5_VLForConditionalGeneration,
             )
@@ -222,20 +209,17 @@ class MoonDreamService:
 
         if model_name == "moondream2":
             self._seed_transformers_module_cache(model_path)
-        if model_name == "llava-1.5-7b":
-            # float32 en CPU; float16 causaria "Invalid buffer size" si MPS intenta un alloc de ~13 GB
-            torch_dtype = torch.float32
-        elif model_name in {"qwen2-vl-2b", "qwen2.5-vl-3b"}:
+        if model_name in {"qwen2-vl-2b", "qwen2.5-vl-3b"}:
             torch_dtype = torch.float16 if torch.backends.mps.is_available() else torch.float32
         else:
             torch_dtype = torch.float16 if torch.backends.mps.is_available() else torch.float32
 
-        # Tanto LLaVA 7B (~13 GB) como Qwen2-VL se cargan primero en CPU con low_cpu_mem_usage.
+        # Qwen2-VL se carga primero en CPU con low_cpu_mem_usage.
         # accelerate con device_map="mps" intenta crear un buffer MPS contiguo del tamaño total
         # del modelo durante la carga, disparando "Invalid buffer size" en Apple Silicon.
         # Solución: cargar sin device_map, low_cpu_mem_usage=True, luego .to(device) manual.
         device_map: dict | None = None
-        if model_name not in {"llava-1.5-7b", "qwen2-vl-2b", "qwen2.5-vl-3b"}:
+        if model_name not in {"qwen2-vl-2b", "qwen2.5-vl-3b"}:
             try:
                 import accelerate  # noqa: F401
                 device_map = {"": "mps"} if torch.backends.mps.is_available() else {"": "cpu"}
@@ -247,48 +231,24 @@ class MoonDreamService:
             "torch_dtype": torch_dtype,
             "device_map": device_map,
         }
-        # LLaVA y Qwen2-VL: carga capa a capa en RAM sin intermediarios MPS.
-        if model_name in {"llava-1.5-7b", "qwen2-vl-2b", "qwen2.5-vl-3b"}:
+        # Qwen2-VL: carga capa a capa en RAM sin intermediarios MPS.
+        if model_name in {"qwen2-vl-2b", "qwen2.5-vl-3b"}:
             load_kwargs["low_cpu_mem_usage"] = True
 
         if model_name == "moondream2":
             load_kwargs["trust_remote_code"] = True
 
-        quantization = self.settings.llava_quantization.lower().strip()
-        if model_name == "llava-1.5-7b":
-            # bitsandbytes quantization is generally CUDA-oriented; avoid forcing it on MPS.
-            if not torch.backends.mps.is_available():
-                if quantization == "8bit":
-                    load_kwargs["load_in_8bit"] = True
-                elif quantization == "4bit":
-                    load_kwargs["load_in_4bit"] = True
-
         try:
-            if model_name == "llava-1.5-7b":
-                model = LlavaForConditionalGeneration.from_pretrained(str(model_path), **load_kwargs)
-            elif model_name == "qwen2-vl-2b":
+            if model_name == "qwen2-vl-2b":
                 model = Qwen2VLForConditionalGeneration.from_pretrained(str(model_path), **load_kwargs)
             elif model_name == "qwen2.5-vl-3b":
                 model = Qwen2_5_VLForConditionalGeneration.from_pretrained(str(model_path), **load_kwargs)
             else:
                 model = AutoModelForCausalLM.from_pretrained(str(model_path), **load_kwargs)
-        except Exception as exc:
-            # Common migration case: previous incompatible LLaVA checkpoint downloaded in local path.
-            # Auto-refresh with the HF-compatible repo and retry once.
-            if (
-                model_name == "llava-1.5-7b"
-                and "Unrecognized configuration class" in str(exc)
-                and self.settings.auto_download_models
-            ):
-                self._refresh_hf_model_download(model_name=model_name, hf_path=model_path)
-                model = LlavaForConditionalGeneration.from_pretrained(str(model_path), **load_kwargs)
-            else:
-                raise
+        except Exception:
+            raise
         if device_map is None:
-            if model_name == "llava-1.5-7b":
-                # LLaVA permanece en CPU; nunca va a MPS.
-                model = model.to("cpu")
-            elif model_name in {"qwen2-vl-2b", "qwen2.5-vl-3b"} and torch.backends.mps.is_available():
+            if model_name in {"qwen2-vl-2b", "qwen2.5-vl-3b"} and torch.backends.mps.is_available():
                 # Mover capa a capa a MPS para evitar la asignacion de un bloque contiguo de ~5 GB.
                 # Si aun falla (MPS sin memoria suficiente), queda en CPU.
                 try:
@@ -299,6 +259,8 @@ class MoonDreamService:
                     model = model.to("cpu")
             elif torch.backends.mps.is_available():
                 model = model.to("mps")
+            else:
+                model = model.to("cpu")
         model.eval()
 
         processor = None
@@ -319,60 +281,7 @@ class MoonDreamService:
                     f"Error: {exc}"
                 ) from exc
 
-        if model_name == "llava-1.5-7b":
-            processor_error: Exception | None = None
-            try:
-                processor = AutoProcessor.from_pretrained(
-                    str(model_path),
-                    local_files_only=self.settings.local_files_only,
-                )
-            except Exception as exc:
-                processor_error = exc
-                # Fallback for local snapshots that miss preprocessor_config.json.
-                try:
-                    tokenizer = AutoTokenizer.from_pretrained(
-                        str(model_path),
-                        local_files_only=self.settings.local_files_only,
-                    )
-                    # Original LLaVA checkpoints don't register <image> as a special token,
-                    # but LlavaForConditionalGeneration needs it at a fixed ID (32000).
-                    # If the token maps to unk_token_id it was not registered; add it now.
-                    if tokenizer.convert_tokens_to_ids("<image>") in (
-                        tokenizer.unk_token_id,
-                        0,
-                    ):
-                        tokenizer.add_special_tokens({"additional_special_tokens": ["<image>"]})
-
-                    image_size = 336
-                    vision_cfg = getattr(getattr(model, "config", None), "vision_config", None)
-                    if vision_cfg is not None:
-                        image_size = int(getattr(vision_cfg, "image_size", image_size) or image_size)
-
-                    # patch_size: CLIP ViT-L/14 uses 14 px patches → (336/14)^2 = 576 image tokens.
-                    patch_size = 14
-                    if vision_cfg is not None:
-                        patch_size = int(getattr(vision_cfg, "patch_size", patch_size) or patch_size)
-
-                    image_processor = CLIPImageProcessor(
-                        size={"shortest_edge": image_size},
-                        crop_size={"height": image_size, "width": image_size},
-                        image_mean=[0.48145466, 0.4578275, 0.40821073],
-                        image_std=[0.26862954, 0.26130258, 0.27577711],
-                    )
-                    processor = LlavaProcessor(image_processor=image_processor, tokenizer=tokenizer)
-                    # Required by LlavaForConditionalGeneration to count image tokens correctly.
-                    processor.patch_size = patch_size
-                    processor.vision_feature_select_strategy = "default"
-                except Exception as fallback_exc:
-                    raise RuntimeError(
-                        "No se pudo inicializar el processor de LLaVA. "
-                        f"Error AutoProcessor: {processor_error}. "
-                        f"Error fallback LlavaProcessor: {fallback_exc}."
-                    ) from fallback_exc
-
-        if model_name == "llava-1.5-7b":
-            backend_name = "transformers-cpu"
-        elif model_name in {"qwen2-vl-2b", "qwen2.5-vl-3b"} and torch.backends.mps.is_available():
+        if model_name in {"qwen2-vl-2b", "qwen2.5-vl-3b"} and torch.backends.mps.is_available():
             backend_name = "transformers-mps"
         else:
             backend_name = "transformers"
@@ -423,46 +332,12 @@ class MoonDreamService:
         elif length == "long":
             rendered_prompt = f"{prompt} Provide a rich detailed answer with context."
 
-        if backend == "transformers" and kind == "moondream2":
+        if backend.startswith("transformers") and kind == "moondream2":
             caption_length = length if length in {"short", "normal", "long"} else "normal"
             output = model.caption(image, length=caption_length)
             if isinstance(output, dict) and "caption" in output:
                 return str(output["caption"]).strip()
             return str(output).strip()
-
-        if backend in {"transformers", "transformers-cpu", "transformers-mps"} and kind == "llava-1.5-7b":
-            if processor is None:
-                raise RuntimeError("No se pudo inicializar el processor de LLaVA en backend transformers.")
-
-            conversation = [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": rendered_prompt},
-                        {"type": "image"},
-                    ],
-                }
-            ]
-            try:
-                text_prompt = processor.apply_chat_template(conversation, add_generation_prompt=True)
-            except Exception:
-                text_prompt = f"USER: <image>\n{rendered_prompt}\nASSISTANT:"
-
-            inputs = processor(images=image, text=text_prompt, return_tensors="pt")
-            model_device = next(model.parameters()).device
-            inputs = {k: v.to(model_device) for k, v in inputs.items()}
-
-            generated = model.generate(
-                **inputs,
-                max_new_tokens=max_tokens,
-                do_sample=temperature > 0,
-                **( {"temperature": temperature} if temperature > 0 else {} ),
-            )
-
-            input_len = inputs["input_ids"].shape[1] if "input_ids" in inputs else 0
-            generated_only = generated[:, input_len:] if input_len > 0 else generated
-            output_text = processor.batch_decode(generated_only, skip_special_tokens=True)[0]
-            return output_text.strip()
 
         if backend in {"transformers", "transformers-cpu", "transformers-mps"} and kind in {"qwen2-vl-2b", "qwen2.5-vl-3b"}:
             if processor is None:
@@ -528,7 +403,7 @@ class MoonDreamService:
                 model=model,
                 processor=processor,
                 image=image,
-                prompt=prompt,
+                prompt=rendered_prompt,
                 temperature=temperature,
                 max_tokens=max_tokens,
             )
@@ -537,7 +412,7 @@ class MoonDreamService:
                 model,
                 processor,
                 image,
-                prompt,
+                rendered_prompt,
                 temperature=temperature,
                 max_tokens=max_tokens,
             )
@@ -563,7 +438,7 @@ class MoonDreamService:
         image = image.convert("RGB")
         slot = self._loaded[model_name]
 
-        if slot["backend"] == "transformers" and slot["kind"] == "moondream2":
+        if str(slot["backend"]).startswith("transformers") and slot["kind"] == "moondream2":
             try:
                 result = slot["model"].detect(image, object_name)
                 if isinstance(result, dict):

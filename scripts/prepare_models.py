@@ -33,8 +33,6 @@ def main() -> None:
 
     moondream_hf_dir = models_dir / "moondream2-hf"
     moondream_mlx_dir = models_dir / "moondream2-mlx"
-    llava_hf_dir = models_dir / "llava-v1.5-7b-hf"
-    llava_mlx_dir = models_dir / "llava-v1.5-7b-mlx"
     qwen2_vl_hf_dir = models_dir / "qwen2-vl-2b-hf"
     qwen2_vl_mlx_dir = models_dir / "qwen2-vl-2b-mlx"
     qwen25_vl_3b_hf_dir = models_dir / "qwen2.5-vl-3b-hf"
@@ -48,7 +46,6 @@ def main() -> None:
 
     # 1) Download source checkpoints once.
     download_model("vikhyatk/moondream2", moondream_hf_dir)
-    download_model("llava-hf/llava-1.5-7b-hf", llava_hf_dir)
     download_model("Qwen/Qwen2-VL-2B-Instruct", qwen2_vl_hf_dir)
     download_model("Qwen/Qwen2.5-VL-3B-Instruct", qwen25_vl_3b_hf_dir)
     download_model("Helsinki-NLP/opus-mt-en-es", opus_dir)
@@ -58,9 +55,8 @@ def main() -> None:
     download_model("openai/clip-vit-base-patch32", clip_vit_b32_dir)
     download_model("suno/bark-small", bark_small_dir)
 
-    # 2) Convert Moondream/LLaVA HF checkpoints to MLX format when available.
+    # 2) Convert HF checkpoints to MLX format when available.
     conversion_ready = moondream_mlx_dir.exists()
-    llava_conversion_ready = llava_mlx_dir.exists()
     qwen2_vl_conversion_ready = qwen2_vl_mlx_dir.exists()
     qwen25_vl_3b_conversion_ready = qwen25_vl_3b_mlx_dir.exists()
     if not args.skip_convert:
@@ -82,23 +78,6 @@ def main() -> None:
         except subprocess.CalledProcessError as exc:
             print(f"[warn] No se pudo convertir Moondream a MLX: {exc}")
             print("[warn] El proyecto seguira funcionando con el backend local de transformers.")
-
-        try:
-            run_cmd(
-                [
-                    "python",
-                    "-m",
-                    "mlx_vlm.convert",
-                    "--hf-path",
-                    str(llava_hf_dir),
-                    "--mlx-path",
-                    str(llava_mlx_dir),
-                ]
-            )
-            llava_conversion_ready = True
-        except subprocess.CalledProcessError as exc:
-            print(f"[warn] No se pudo convertir LLaVA 1.5 7B a MLX: {exc}")
-            print("[warn] LLaVA seguira disponible via backend transformers si el checkpoint HF existe.")
 
         try:
             run_cmd(
@@ -134,8 +113,8 @@ def main() -> None:
             print(f"[warn] No se pudo convertir Qwen2.5-VL 3B a MLX: {exc}")
             print("[warn] Qwen2.5-VL seguira disponible via backend transformers en MPS/CPU.")
 
-    if conversion_ready and llava_conversion_ready and qwen2_vl_conversion_ready and qwen25_vl_3b_conversion_ready:
-        print("[done] Models prepared. MLX and HF backends are available offline for Moondream, LLaVA, Qwen2-VL and Qwen2.5-VL.")
+    if conversion_ready and qwen2_vl_conversion_ready and qwen25_vl_3b_conversion_ready:
+        print("[done] Models prepared. MLX and HF backends are available offline for Moondream, Qwen2-VL and Qwen2.5-VL.")
     else:
         print("[done] Models prepared. HF backend is available offline; one or more MLX conversions were skipped or failed.")
 
