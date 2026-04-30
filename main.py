@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import os
 from contextlib import asynccontextmanager
+
+# Desabilitar paralelismo en tokenizers para evitar deadlocks con múltiples workers
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
