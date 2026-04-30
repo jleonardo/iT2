@@ -25,6 +25,8 @@ from app.schemas.dtos import (
     VideoModelComparison,
     VideoComparisonEntry,
     VideoDescriptionResponse,
+    VideoSummaryRequest,
+    VideoSummaryResponse,
     VisionModelList,
 )
 
@@ -259,34 +261,14 @@ def describe_video(
         total_inference_seconds = round(time.perf_counter() - t0, 3)
         vision_backend = services.moondream.backend_for_model(visual_model)
 
-        if summary_model == "qwen2.5-instruct" and visual_model == "qwen2.5-vl-3b":
-            services.moondream.unload_model(visual_model)
-
-        final_summary_es, summary_backend = services.summary.summarize(
-            scenes=result.scenes,
-            length=caption_length,
-            model_name=summary_model,
-            temperature=summary_temperature,
-            max_tokens=summary_max_tokens,
-        )
-
-        metrics = None
-        if reference_text:
-            generated_video_text = final_summary_es
-            metrics = services.metrics.evaluate(generated_video_text, reference_text, device=compute_device)
-        else:
-            generated_video_text = final_summary_es
-
-        audio_url = _safe_audio_url(services, generated_video_text, f"video-{caption_length}")
-
         response_model = VideoDescriptionResponse(
             visual_model=visual_model,
             vision_backend=vision_backend,
             video_duration_seconds=result.duration_seconds,
             scene_count=len(result.scenes),
             scenes=result.scenes,
-            final_summary_es=final_summary_es,
-            audio_url=audio_url,
+            final_summary_es="",
+            audio_url=None,
             caption_length=caption_length,
             temperature=temperature,
             max_tokens=max_tokens,
@@ -296,12 +278,12 @@ def describe_video(
             clip_threshold=clip_threshold,
             sample_fps=sample_fps,
             summary_model=summary_model,
-            summary_backend=summary_backend,
+            summary_backend="pending",
             summary_temperature=summary_temperature,
             summary_max_tokens=summary_max_tokens,
             total_inference_seconds=total_inference_seconds,
             compute_device=compute_device,
-            metrics=metrics,
+            metrics=None,
         )
         _append_log({**request_info, "status": "ok", "response": response_model.model_dump()})
         return response_model
@@ -313,6 +295,67 @@ def describe_video(
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     finally:
         temp_path.unlink(missing_ok=True)
+
+
+@router.post("/summarize-video", response_model=VideoSummaryResponse)
+def summarize_video(
+    request: Request,
+    payload: VideoSummaryRequest,
+) -> VideoSummaryResponse:
+    request_info = {
+        "endpoint": "/api/summarize-video",
+        "request": payload.model_dump(),
+    }
+
+    if payload.caption_length not in {"short", "normal", "long"}:
+        raise HTTPException(status_code=400, detail="caption_length debe ser 'short', 'normal' o 'long'.")
+    if payload.compute_device not in {"mps", "cpu"}:
+        raise HTTPException(status_code=400, detail="compute_device debe ser 'mps' o 'cpu'.")
+
+    services = request.app.state.services
+    if payload.summary_model not in services.summary.available_models():
+        raise HTTPException(status_code=400, detail=f"summary_model no soportado: {payload.summary_model}.")
+
+    t0 = time.perf_counter()
+    try:
+        final_summary_es, summary_backend = services.summary.summarize(
+            scenes=payload.scenes,
+            length=payload.caption_length,
+            model_name=payload.summary_model,
+            temperature=payload.summary_temperature,
+            max_tokens=payload.summary_max_tokens,
+        )
+        inference_seconds = round(time.perf_counter() - t0, 3)
+        audio_url = _safe_audio_url(services, final_summary_es, f"video-summary-{payload.caption_length}")
+
+        metrics = None
+        if payload.reference_text:
+            metrics = services.metrics.evaluate(
+                final_summary_es,
+                payload.reference_text,
+                device=payload.compute_device,
+            )
+
+        response_model = VideoSummaryResponse(
+            final_summary_es=final_summary_es,
+            audio_url=audio_url,
+            caption_length=payload.caption_length,
+            summary_model=payload.summary_model,
+            summary_backend=summary_backend,
+            summary_temperature=payload.summary_temperature,
+            summary_max_tokens=payload.summary_max_tokens,
+            compute_device=payload.compute_device,
+            inference_seconds=inference_seconds,
+            metrics=metrics,
+        )
+        _append_log({**request_info, "status": "ok", "response": response_model.model_dump()})
+        return response_model
+    except ValueError as exc:
+        _append_log({**request_info, "status": "error", "error": str(exc)})
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        _append_log({**request_info, "status": "error", "error": str(exc)})
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
 @router.post("/evaluate")

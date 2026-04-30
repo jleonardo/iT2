@@ -38,7 +38,7 @@ class VideoDescriptionResponse(BaseModel):
     video_duration_seconds: float
     scene_count: int
     scenes: list[SceneDescription]
-    final_summary_es: str
+    final_summary_es: str = ""
     audio_url: str | None = None
     caption_length: str
     temperature: float
@@ -49,11 +49,34 @@ class VideoDescriptionResponse(BaseModel):
     clip_threshold: float | None = None
     sample_fps: float
     summary_model: str
-    summary_backend: str
+    summary_backend: str = "pending"
     summary_temperature: float
     summary_max_tokens: int
     total_inference_seconds: float
     compute_device: str
+    metrics: EvaluationScores | None = None
+
+
+class VideoSummaryRequest(BaseModel):
+    scenes: list[SceneDescription]
+    caption_length: str = "normal"
+    summary_model: str
+    summary_temperature: float
+    summary_max_tokens: int
+    compute_device: str = "mps"
+    reference_text: str | None = None
+
+
+class VideoSummaryResponse(BaseModel):
+    final_summary_es: str
+    audio_url: str | None = None
+    caption_length: str
+    summary_model: str
+    summary_backend: str
+    summary_temperature: float
+    summary_max_tokens: int
+    compute_device: str
+    inference_seconds: float
     metrics: EvaluationScores | None = None
 
 

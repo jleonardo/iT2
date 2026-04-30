@@ -192,6 +192,7 @@
                         <option value="csv">CSV</option>
                     </select>
                 </label>
+                <button id="generate-summary-btn" type="button" class="ghost-btn" style="display:none; margin-right:0.5rem;">Generar resumen final</button>
                 <button id="export-report-btn" type="button" class="ghost-btn">Descargar reporte</button>
             </div>
             <div id="result-json">
@@ -223,6 +224,7 @@
         const resultCompare = document.getElementById("result-compare");
         const compareTableWrap = document.getElementById("compare-table-wrap");
         const resultActions = document.getElementById("result-actions");
+        const generateSummaryBtn = document.getElementById("generate-summary-btn");
         const exportReportBtn = document.getElementById("export-report-btn");
         const exportFormatSelect = document.getElementById("export-format");
 
@@ -486,6 +488,11 @@
             const detectorLabel = (data.scene_detector || "hsv").toUpperCase();
             const clipInfo = data.clip_threshold != null ? ` | Umbral CLIP: ${Number(data.clip_threshold).toFixed(2)}` : "";
             const summaryBackend = data.summary_backend || "none";
+            const hasSummary = !!(data.final_summary_es && data.final_summary_es.trim());
+            const summaryHtml = hasSummary
+                ? `<div class="desc-box">${data.final_summary_es}</div>`
+                : `<div class="desc-box desc-box--soft">Resumen pendiente. Usa el boton "Generar resumen final" para crearlo bajo demanda.</div>`;
+            const audioHtml = hasSummary ? renderAudioPlayer(data.audio_url) : '<span class="audio-missing">Disponible al generar resumen</span>';
             return `
             <p class="compare-meta">Modelo visual: ${data.visual_model} (${data.vision_backend}) | Modelo traduccion: ${data.translation_model} | Modelo resumen: ${data.summary_model} (${summaryBackend}) | Temp resumen: ${data.summary_temperature} | Max tokens resumen: ${data.summary_max_tokens} | Dispositivo: ${data.compute_device} | Longitud: ${LENGTHS_LABEL[data.caption_length] || data.caption_length} | Temperatura: ${data.temperature} | Max tokens: ${data.max_tokens} | Detector: ${detectorLabel}${clipInfo} | Umbral escena: ${Number(data.scene_threshold).toFixed(2)} | FPS: ${Number(data.sample_fps).toFixed(2)} | Duracion: ${data.video_duration_seconds}s | Escenas: ${data.scene_count}</p>
             <div class="table-wrap">
@@ -504,9 +511,9 @@
                 </tr></tbody>
             </table></div>
             <h3 class="small-title">Audiodescripcion</h3>
-            <div class="audio-wrap">${renderAudioPlayer(data.audio_url)}</div>
+            <div class="audio-wrap">${audioHtml}</div>
             <h3 class="small-title">Resumen final</h3>
-            <div class="desc-box">${data.final_summary_es || "Sin contenido"}</div>
+            ${summaryHtml}
             <h3 class="small-title">Escenas descritas</h3>
             <div class="table-wrap">
             <table class="cmp-table">
@@ -530,6 +537,7 @@
                 if (!response.ok) {
                     showCompare(`<p class="error-msg">Error: ${data.detail || "Error desconocido"}</p>`);
                     resultActions.style.display = "none";
+                    generateSummaryBtn.style.display = "none";
                     return;
                 }
 
@@ -537,9 +545,18 @@
                 lastResponseData = data;
                 if (endpoint === "/api/describe-image") {
                     lastEndpointType = "describe-image";
+                    pendingVideoSummaryContext = null;
+                    generateSummaryBtn.style.display = "none";
                     showCompare(renderDescribeImageResult(data));
                 } else if (endpoint === "/api/describe-video") {
                     lastEndpointType = "describe-video";
+                    pendingVideoSummaryContext = {
+                        scenes: data.scenes || [],
+                        caption_length: data.caption_length,
+                        compute_device: data.compute_device,
+                        reference_text: requestPayload.reference_text || "",
+                    };
+                    generateSummaryBtn.style.display = "";
                     showCompare(renderDescribeVideoResult(data));
                 }
 
@@ -555,14 +572,84 @@
             } catch (err) {
                 showCompare(`<p class="error-msg">Error: ${err.message}</p>`);
                 resultActions.style.display = "none";
+                generateSummaryBtn.style.display = "none";
             } finally {
                 if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = originalLabel; }
+            }
+        }
+
+        function buildVideoSummaryRequestFromContext() {
+            if (!pendingVideoSummaryContext) {
+                return null;
+            }
+            return {
+                scenes: pendingVideoSummaryContext.scenes,
+                caption_length: pendingVideoSummaryContext.caption_length,
+                summary_model: configForm.summary_model.value,
+                summary_temperature: Number(configForm.summary_temperature.value),
+                summary_max_tokens: Number(configForm.summary_max_tokens.value),
+                compute_device: pendingVideoSummaryContext.compute_device,
+                reference_text: pendingVideoSummaryContext.reference_text || null,
+            };
+        }
+
+        async function requestVideoSummaryOnDemand() {
+            const payload = buildVideoSummaryRequestFromContext();
+            if (!payload) {
+                alert("No hay contexto de video para resumir. Describe un video primero.");
+                return;
+            }
+
+            const originalLabel = generateSummaryBtn.textContent;
+            generateSummaryBtn.disabled = true;
+            generateSummaryBtn.textContent = "Generando resumen...";
+
+            try {
+                const response = await fetch("/api/summarize-video", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload),
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.detail || "Error desconocido al resumir.");
+                }
+
+                if (!lastResponseData || lastEndpointType !== "describe-video") {
+                    throw new Error("No existe una descripcion de video activa para adjuntar el resumen.");
+                }
+
+                const merged = {
+                    ...lastResponseData,
+                    final_summary_es: data.final_summary_es,
+                    audio_url: data.audio_url,
+                    summary_model: data.summary_model,
+                    summary_backend: data.summary_backend,
+                    summary_temperature: data.summary_temperature,
+                    summary_max_tokens: data.summary_max_tokens,
+                    metrics: data.metrics,
+                };
+
+                lastResponseData = merged;
+                if (lastExportPayload) {
+                    lastExportPayload.response_payload = merged;
+                    lastExportPayload.updated_at = new Date().toISOString();
+                }
+
+                showCompare(renderDescribeVideoResult(merged));
+            } catch (err) {
+                showCompare(`<p class="error-msg">Error al generar resumen: ${err.message}</p>`);
+            } finally {
+                generateSummaryBtn.disabled = false;
+                generateSummaryBtn.textContent = originalLabel;
             }
         }
 
         async function submitCompare(endpoint, formElement, lengthsClass) {
             const fd = new FormData(formElement);
             appendConfigData(fd, true);
+            pendingVideoSummaryContext = null;
+            generateSummaryBtn.style.display = "none";
             const checked = [...document.querySelectorAll("." + lengthsClass + ":checked")].map(cb => cb.value);
             fd.append("lengths", checked.length > 0 ? checked.join(",") : "short,normal,long");
             const requestPayload = formDataToObject(fd);
@@ -577,6 +664,7 @@
                 if (!response.ok) {
                     showCompare(`<p class="error-msg">Error: ${data.detail || "Error desconocido"}</p>`);
                     resultActions.style.display = "none";
+                    generateSummaryBtn.style.display = "none";
                     return;
                 }
 
@@ -607,6 +695,7 @@
             } catch (err) {
                 showCompare(`<p class="error-msg">Error: ${err.message}</p>`);
                 resultActions.style.display = "none";
+                generateSummaryBtn.style.display = "none";
             } finally {
                 if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = originalLabel; }
             }
@@ -810,6 +899,7 @@
         let lastResponseData = null;
         let lastEndpointType = null;
         let lastExportPayload = null;
+        let pendingVideoSummaryContext = null;
 
         // Función para descargar archivo TXT
         async function downloadReport() {
@@ -878,6 +968,7 @@
         }
 
         exportReportBtn.addEventListener("click", downloadReport);
+        generateSummaryBtn.addEventListener("click", requestVideoSummaryOnDemand);
 
         captureScreenBtn.addEventListener("click", captureScreen);
 
