@@ -307,7 +307,8 @@ class MoonDreamService:
         image: Image.Image,
         temperature: float,
         max_tokens: int,
-        prompt: str = "Describe this image in detail.",
+        prompt: str = "[Responde en español] Describe esta imagen en detalle.",
+        #prompt: str = "Describe this image in detail.",
         length: str = "normal",
         model_name: str = "moondream2",
     ) -> str:
@@ -328,9 +329,11 @@ class MoonDreamService:
 
         rendered_prompt = prompt
         if length == "short":
-            rendered_prompt = f"{prompt} Keep the answer concise (max 1 sentence)."
+            rendered_prompt = f"{prompt} Mantenga la respuesta concisa (máx. 1 oración)."
+            #rendered_prompt = f"{prompt} Keep the answer concise (max 1 sentence)."
         elif length == "long":
-            rendered_prompt = f"{prompt} Provide a rich detailed answer with context."
+            rendered_prompt = f"{prompt} Proporcione una respuesta rica y detallada con contexto."
+            #rendered_prompt = f"{prompt} Provide a rich detailed answer with context."
 
         if backend.startswith("transformers") and kind == "moondream2":
             caption_length = length if length in {"short", "normal", "long"} else "normal"
