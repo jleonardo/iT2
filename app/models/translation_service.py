@@ -32,6 +32,23 @@ class LocalTranslator:
     def available_models(self) -> list[str]:
         return sorted(self.model_paths.keys())
 
+    def unload_all(self) -> None:
+        """Mueve todos los modelos de traducción a CPU y libera memoria MPS."""
+        import gc
+        for name, loaded in list(self._loaded.items()):
+            try:
+                loaded.model.to("cpu")
+            except Exception:
+                pass
+        self._loaded.clear()
+        gc.collect()
+        if self.device.type == "mps":
+            try:
+                torch.mps.synchronize()
+                torch.mps.empty_cache()
+            except Exception:
+                pass
+
     def _load(self, model_name: str) -> LoadedTranslator:
         if model_name in self._loaded:
             return self._loaded[model_name]
@@ -49,9 +66,11 @@ class LocalTranslator:
             str(model_path),
             local_files_only=self.settings.local_files_only,
         )
+        dtype = torch.float16 if self.device.type == "mps" else torch.float32
         model = AutoModelForSeq2SeqLM.from_pretrained(
             str(model_path),
             local_files_only=self.settings.local_files_only,
+            torch_dtype=dtype,
         ).to(self.device)
 
         kind = "nllb" if model_name == "nllb" else "opus"

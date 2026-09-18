@@ -1,0 +1,15 @@
+[
+  {
+    "length":"short",
+    "samples":17,
+    "inference_seconds_mean":6.1159,
+    "inference_seconds_median":5.7636,
+    "description_es_word_count_mean":26.5882,
+    "description_es_word_count_median":26.0,
+    "description_es_sentence_count_mean":1.0,
+    "lexical_diversity_mean":0.8332,
+    "bertscore_f1_mean":0.6841,
+    "semascore_mean":0.7716,
+    "comet_score_mean":null
+  }
+]

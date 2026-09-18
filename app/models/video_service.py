@@ -124,19 +124,19 @@ class VideoService:
             return normalized
         return "hsv"
 
-    def describe_video(
+    def _detect_scenes(
         self,
         video_path: str,
         scene_threshold: float,
         scene_detector: str,
         clip_threshold: float,
         sample_fps: float,
-        temperature: float,
-        max_tokens: int,
-        caption_length: str,
-        translation_model: str,
-        visual_model: str = "moondream2",
-    ) -> VideoDescribeResult:
+    ) -> tuple[float, list[tuple[float, Image.Image]]]:
+        """Abre el video, detecta keyframes y devuelve (duration_seconds, [(timestamp_s, PIL_Image), ...]).
+
+        Separado de describe_video para que compare_video pueda reutilizar los keyframes
+        sin repetir la detección por cada combinación de modelo/longitud.
+        """
         cap = cv2.VideoCapture(video_path)
         if not cap.isOpened():
             raise ValueError("No se pudo abrir el video enviado.")
@@ -154,20 +154,18 @@ class VideoService:
 
         sample_interval = max(1, int(round(fps / max(sample_fps, 0.01))))
         resolved_detector = self._resolve_scene_detector(scene_detector)
+        total_frames = int(frame_count)
 
-        scenes: list[SceneDescription] = []
+        keyframes: list[tuple[float, Image.Image]] = []
         prev_sampled_frame = None
         prev_clip_embedding = None
-        frame_idx = 0
 
-        while True:
+        frame_idx = 0
+        while frame_idx < total_frames:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, frame_idx)
             ok, frame = cap.read()
             if not ok:
                 break
-
-            if frame_idx % sample_interval != 0:
-                frame_idx += 1
-                continue
 
             timestamp_seconds = frame_idx / fps if fps > 0 else 0.0
             start_new_scene = prev_sampled_frame is None
@@ -201,29 +199,82 @@ class VideoService:
 
             if start_new_scene:
                 rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                pil_image = Image.fromarray(rgb)
-                desc_en = self.moondream.describe_image(
-                    pil_image,
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                    length=caption_length,
-                    model_name=visual_model,
-                )
-                desc_es = self.translator.translate(desc_en, model_name=translation_model)
-                scenes.append(
-                    SceneDescription(
-                        timestamp_seconds=round(timestamp_seconds, 2),
-                        timestamp=self._timestamp(timestamp_seconds),
-                        description_es=desc_es,
-                    )
-                )
+                keyframes.append((round(timestamp_seconds, 2), Image.fromarray(rgb)))
 
+            if prev_sampled_frame is None and resolved_detector != "hsv":
+                prev_clip_embedding = self._clip_embedding(frame)
             prev_sampled_frame = frame
-            if prev_sampled_frame is not None and prev_clip_embedding is None and resolved_detector != "hsv":
-                # Initialize first embedding lazily only when CLIP-based detection is active.
-                prev_clip_embedding = self._clip_embedding(prev_sampled_frame)
-            frame_idx += 1
+            frame_idx += sample_interval
 
         cap.release()
+        return round(duration_seconds, 2), keyframes
 
-        return VideoDescribeResult(duration_seconds=round(duration_seconds, 2), scenes=scenes)
+    def describe_video(
+        self,
+        video_path: str,
+        scene_threshold: float,
+        scene_detector: str,
+        clip_threshold: float,
+        sample_fps: float,
+        temperature: float,
+        max_tokens: int,
+        caption_length: str,
+        translation_model: str,
+        visual_model: str = "moondream2",
+    ) -> VideoDescribeResult:
+        duration_seconds, keyframes = self._detect_scenes(
+            video_path=video_path,
+            scene_threshold=scene_threshold,
+            scene_detector=scene_detector,
+            clip_threshold=clip_threshold,
+            sample_fps=sample_fps,
+        )
+
+        scenes: list[SceneDescription] = []
+        for timestamp_seconds, pil_image in keyframes:
+            desc_en = self.moondream.describe_image(
+                pil_image,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                length=caption_length,
+                model_name=visual_model,
+            )
+            desc_es = self.translator.translate(desc_en, model_name=translation_model)
+            scenes.append(
+                SceneDescription(
+                    timestamp_seconds=timestamp_seconds,
+                    timestamp=self._timestamp(timestamp_seconds),
+                    description_es=desc_es,
+                )
+            )
+
+        return VideoDescribeResult(duration_seconds=duration_seconds, scenes=scenes)
+
+    def _describe_keyframes(
+        self,
+        keyframes: list[tuple[float, Image.Image]],
+        temperature: float,
+        max_tokens: int,
+        caption_length: str,
+        translation_model: str,
+        visual_model: str = "moondream2",
+    ) -> list[SceneDescription]:
+        """Describe una lista de keyframes ya detectados sin repetir la detección de escenas."""
+        scenes: list[SceneDescription] = []
+        for timestamp_seconds, pil_image in keyframes:
+            desc_en = self.moondream.describe_image(
+                pil_image,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                length=caption_length,
+                model_name=visual_model,
+            )
+            desc_es = self.translator.translate(desc_en, model_name=translation_model)
+            scenes.append(
+                SceneDescription(
+                    timestamp_seconds=timestamp_seconds,
+                    timestamp=self._timestamp(timestamp_seconds),
+                    description_es=desc_es,
+                )
+            )
+        return scenes

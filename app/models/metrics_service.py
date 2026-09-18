@@ -19,10 +19,44 @@ _BERT_NUM_LAYERS = 9
 class MetricsService:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
-        self.device = "mps" if torch.backends.mps.is_available() else "cpu"
+        # CPU por defecto para no competir con VLMs; llamar set_device("mps") cuando el
+        # VLM esté descargado y haya ancho de banda MPS libre (ej. fase 2 del benchmark).
+        self.device = "cpu"
         self._sentence_model: SentenceTransformer | None = None
         self._comet_model: Any | None = None
         self._comet_checked = False
+
+    def set_device(self, device: str) -> None:
+        """Cambia el device de cómputo. Resetea el SentenceTransformer cacheado
+        para que se recargue en el nuevo device en la próxima llamada."""
+        self.device = device
+        self._sentence_model = None
+
+    def free_from_device(self) -> None:
+        """Mueve los modelos de métricas a CPU y libera memoria MPS.
+        Llamar entre VLMs para dejar espacio al siguiente modelo visual."""
+        import gc as _gc
+        if self._sentence_model is not None:
+            try:
+                self._sentence_model.to("cpu")
+            except Exception:
+                pass
+            self._sentence_model = None
+        # Clear BERTScore's internal global model cache
+        try:
+            from bert_score import utils as _bsu
+            if hasattr(_bsu, "model_dict"):
+                _bsu.model_dict.clear()
+        except Exception:
+            pass
+        self.device = "cpu"
+        _gc.collect()
+        try:
+            if torch.backends.mps.is_available():
+                torch.mps.synchronize()
+                torch.mps.empty_cache()
+        except Exception:
+            pass
 
     def _resolve_comet_checkpoint(self) -> Path | None:
         path = self.settings.comet_model_path

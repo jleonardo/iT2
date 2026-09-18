@@ -51,7 +51,8 @@ class Settings(BaseSettings):
     default_summary_temperature: float = 0.2
     default_summary_max_tokens: int = 160
 
-    max_video_seconds: int = 180
+    #max_video_seconds: int = 180
+    max_video_seconds: int = 300
     default_temperature: float = 0.2
     default_max_tokens: int = 128
     default_scene_threshold: float = 0.35

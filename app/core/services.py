@@ -29,7 +29,7 @@ def build_services() -> ServiceContainer:
     audio = AudioDescriptionService(settings)
     moondream = MoonDreamService(settings)
     metrics = MetricsService(settings)
-    summary = FinalSummaryService(settings)
+    summary = FinalSummaryService(settings, moondream=moondream)
     video = VideoService(settings=settings, moondream=moondream, translator=translator)
     export = ExportService()
 

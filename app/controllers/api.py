@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import tempfile
 import time
 from datetime import datetime, timezone
@@ -37,8 +38,7 @@ _LOG_FILE = settings.base_dir / "logs" / "inference_runs.jsonl"
 def _save_upload_temp(upload: UploadFile) -> Path:
     suffix = Path(upload.filename or "").suffix
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-        data = upload.file.read()
-        tmp.write(data)
+        shutil.copyfileobj(upload.file, tmp, length=1 << 20)
         return Path(tmp.name)
 
 
@@ -76,8 +76,8 @@ def _count_person_mentions(text: str) -> int:
         r"\bpersonas\b",
         r"\bhombre\b",
         r"\bmujer\b",
-        r"\bnino\b",
-        r"\bnina\b",
+        r"\bni[ñn]o\b",
+        r"\bni[ñn]a\b",
         r"\bgente\b",
     ]
     return sum(len(re.findall(p, lowered)) for p in patterns)
@@ -415,6 +415,11 @@ def _parse_compare_models(
         raise HTTPException(status_code=400, detail=f"visual_model_a no soportado: {model_a}.")
     if model_b not in available:
         raise HTTPException(status_code=400, detail=f"visual_model_b no soportado: {model_b}.")
+    if model_a == model_b:
+        raise HTTPException(
+            status_code=400,
+            detail=f"visual_model_a y visual_model_b son iguales ({model_a}). Usa modelos distintos para comparar.",
+        )
 
     return model_a, model_b
 
@@ -547,6 +552,8 @@ def compare_image(
                     comparisons=comparisons,
                 )
             )
+            # Liberar MPS antes de cargar el siguiente modelo para evitar OOM.
+            services.moondream.unload_model(model_name)
 
         response_model = CompareImageResponse(
             models=model_groups,
@@ -631,16 +638,22 @@ def compare_video(
     video_duration_seconds = 0.0
 
     try:
+        # Detectar keyframes una sola vez: la detección es determinista para los mismos parámetros.
+        video_duration_seconds, keyframes = services.video._detect_scenes(
+            video_path=str(temp_path),
+            scene_threshold=scene_threshold,
+            scene_detector=scene_detector,
+            clip_threshold=clip_threshold,
+            sample_fps=sample_fps,
+        )
+
         for model_name in [model_a, model_b]:
             comparisons: list[VideoComparisonEntry] = []
             for length in parsed_lengths:
                 t0 = time.perf_counter()
-                result = services.video.describe_video(
-                    video_path=str(temp_path),
-                    scene_threshold=scene_threshold,
-                    scene_detector=scene_detector,
-                    clip_threshold=clip_threshold,
-                    sample_fps=sample_fps,
+                # Reutilizar keyframes ya detectados: solo VLM + traducción por cada combinación.
+                scenes = services.video._describe_keyframes(
+                    keyframes=keyframes,
                     temperature=temperature,
                     max_tokens=max_tokens,
                     caption_length=length,
@@ -648,11 +661,12 @@ def compare_video(
                     visual_model=model_name,
                 )
                 inference_seconds = round(time.perf_counter() - t0, 3)
-                video_duration_seconds = result.duration_seconds
+
+                # Liberar el VLM antes del resumen si comparten modelo (evita doble carga en MPS).
                 if summary_model == "qwen2.5-instruct" and model_name == "qwen2.5-vl-3b":
                     services.moondream.unload_model(model_name)
                 final_summary_es, summary_backend = services.summary.summarize(
-                    scenes=result.scenes,
+                    scenes=scenes,
                     length=length,
                     model_name=summary_model,
                     temperature=summary_temperature,
@@ -667,9 +681,9 @@ def compare_video(
                 comparisons.append(
                     VideoComparisonEntry(
                         length=length,
-                        scene_count=len(result.scenes),
+                        scene_count=len(scenes),
                         description_es=final_summary_es,
-                        scenes=result.scenes,
+                        scenes=scenes,
                         summary_backend=summary_backend,
                         audio_url=audio_url,
                         inference_seconds=inference_seconds,
@@ -687,6 +701,8 @@ def compare_video(
                     comparisons=comparisons,
                 )
             )
+            # Liberar MPS antes de cargar el siguiente modelo para evitar OOM.
+            services.moondream.unload_model(model_name)
 
         response_model = CompareVideoResponse(
             models=model_groups,

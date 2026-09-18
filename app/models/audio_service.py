@@ -9,14 +9,32 @@ from uuid import uuid4
 from app.core.config import Settings
 
 
+_AUDIO_MAX_FILES = 50
+
+
 class AudioDescriptionService:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self._say_cmd = shutil.which("say")
         self._afconvert_cmd = shutil.which("afconvert")
         self.settings.audio_output_dir.mkdir(parents=True, exist_ok=True)
+        self._cleanup_old_audio()
         self._coqui_tts = None
         self._coqui_checked = False
+
+    def _cleanup_old_audio(self) -> None:
+        audio_files = sorted(
+            self.settings.audio_output_dir.glob("*.m4a"),
+            key=lambda p: p.stat().st_mtime,
+        ) + sorted(
+            self.settings.audio_output_dir.glob("*.aiff"),
+            key=lambda p: p.stat().st_mtime,
+        ) + sorted(
+            self.settings.audio_output_dir.glob("*.wav"),
+            key=lambda p: p.stat().st_mtime,
+        )
+        for old_file in audio_files[:-_AUDIO_MAX_FILES]:
+            old_file.unlink(missing_ok=True)
 
     def _load_coqui_tts(self):
         """Lazy load Coqui TTS model from local path."""

@@ -1,19 +1,22 @@
 from __future__ import annotations
 
-from typing import Any
-
-import torch
+from typing import TYPE_CHECKING, Any
 
 from app.core.config import Settings
 from app.schemas.dtos import SceneDescription
+
+if TYPE_CHECKING:
+    from app.models.moondream_service import MoonDreamService
+
+_QWEN_MODEL_NAME = "qwen2.5-vl-3b"
 
 
 class FinalSummaryService:
     """Builds final ES summaries from scene-level descriptions."""
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, moondream: MoonDreamService) -> None:
         self.settings = settings
-        self._loaded_qwen: dict[str, Any] | None = None
+        self._moondream = moondream
 
     def available_models(self) -> list[str]:
         return ["baseline", "qwen2.5-instruct"]
@@ -52,44 +55,10 @@ class FinalSummaryService:
         return " ".join(parts[:limit]).strip()
 
     def _ensure_qwen_loaded(self) -> dict[str, Any]:
-        if self._loaded_qwen is not None:
-            return self._loaded_qwen
-
-        from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration
-
-        model_path = self.settings.qwen25_vl_3b_hf_path
-        if not model_path.exists():
-            raise RuntimeError(
-                f"No se encontro checkpoint local para resumen final en: {model_path}. "
-                "Ejecuta scripts/prepare_models.py para modo offline."
-            )
-
-        dtype = torch.float16 if torch.backends.mps.is_available() else torch.float32
-        model = Qwen2_5_VLForConditionalGeneration.from_pretrained(
-            str(model_path),
-            local_files_only=self.settings.local_files_only,
-            torch_dtype=dtype,
-            low_cpu_mem_usage=True,
-        )
-
-        if torch.backends.mps.is_available():
-            try:
-                model = model.to("mps")
-                backend = "transformers-mps"
-            except RuntimeError:
-                model = model.to("cpu")
-                backend = "transformers-cpu"
-        else:
-            model = model.to("cpu")
-            backend = "transformers-cpu"
-
-        model.eval()
-        processor = AutoProcessor.from_pretrained(
-            str(model_path),
-            local_files_only=self.settings.local_files_only,
-        )
-        self._loaded_qwen = {"model": model, "processor": processor, "backend": backend}
-        return self._loaded_qwen
+        # Reutiliza el slot ya cargado en MoonDreamService para evitar una segunda
+        # copia de ~4.4GB del mismo modelo en RAM.
+        self._moondream._load_model(_QWEN_MODEL_NAME)
+        return self._moondream._loaded[_QWEN_MODEL_NAME]
 
     def _qwen_summary(
         self,

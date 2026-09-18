@@ -1,0 +1,19 @@
+{
+  "images_dir": "/Users/jleonardolh/Documents/proyectos_python/prpject_moondream/notebooks/image_description_local_benchmark/images",
+  "descriptions_dir": "/Users/jleonardolh/Documents/proyectos_python/prpject_moondream/notebooks/image_description_local_benchmark/descriptions",
+  "lengths": [
+    "short",
+    "normal",
+    "long"
+  ],
+  "temperature": 0.2,
+  "max_tokens": 96,
+  "visual_model": "qwen2.5-vl-3b",
+  "translation_model": "opus_mt",
+  "compute_device": "mps",
+  "max_images": 17,
+  "save_every": 20,
+  "resume_from_checkpoint": false,
+  "retry_errors_on_resume": true,
+  "output_dir": "/Users/jleonardolh/Documents/proyectos_python/prpject_moondream/notebooks/image_description_local_benchmark/outputs/20260710_101004"
+}

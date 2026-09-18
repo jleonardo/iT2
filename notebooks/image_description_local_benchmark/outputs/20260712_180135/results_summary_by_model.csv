@@ -1,0 +1,5 @@
+visual_model,translation_model,samples,inference_seconds_mean,inference_seconds_std,total_seconds_mean,es_word_count_mean,es_sentence_count_mean,lexical_diversity_mean,bertscore_f1_mean,bertscore_f1_std,semascore_mean,semascore_std,comet_score_mean,comet_score_std
+moondream2,nllb,18.0,6.9537,2.4896,10.9704,87.7778,3.7222,0.6726,0.6958,0.032,0.8076,0.0153,,
+moondream2,opus_mt,18.0,6.9537,2.4896,9.9364,105.3889,4.7778,0.6731,0.6916,0.0263,0.8076,0.0156,,
+qwen2-vl-2b,nllb,18.0,26.1851,12.4541,31.6917,110.0,5.6667,0.6428,0.691,0.0277,0.8082,0.0265,,
+qwen2-vl-2b,opus_mt,18.0,26.1851,12.4541,29.5567,111.8333,6.3333,0.6665,0.6865,0.0228,0.8074,0.0175,,

@@ -1,0 +1,4 @@
+visual_model,samples,inference_seconds_mean,inference_seconds_std,total_seconds_mean,es_word_count_mean,es_sentence_count_mean,lexical_diversity_mean,bertscore_f1_mean,bertscore_f1_std,semascore_mean,semascore_std,comet_score_mean,comet_score_std
+moondream2,9.0,5.6973,1.7787,7.8123,92.5556,4.3333,0.7284,0.7017,0.0473,0.7844,0.0574,,
+qwen2-vl-2b,9.0,9.5771,6.3238,11.8022,104.3333,6.0,0.6983,0.7011,0.0653,0.7987,0.0347,,
+qwen2.5-vl-3b,9.0,20.9602,16.7346,24.813,97.7778,5.5556,0.7797,0.7249,0.0938,0.8109,0.065,,

@@ -1,0 +1,28 @@
+[
+  {
+    "length":"normal",
+    "samples":17,
+    "inference_seconds_mean":22.9363,
+    "inference_seconds_median":21.8823,
+    "description_es_word_count_mean":44.5882,
+    "description_es_word_count_median":45.0,
+    "description_es_sentence_count_mean":2.5882,
+    "lexical_diversity_mean":0.8158,
+    "bertscore_f1_mean":0.6858,
+    "semascore_mean":0.7797,
+    "comet_score_mean":null
+  },
+  {
+    "length":"short",
+    "samples":17,
+    "inference_seconds_mean":27.3587,
+    "inference_seconds_median":14.0378,
+    "description_es_word_count_mean":27.3529,
+    "description_es_word_count_median":27.0,
+    "description_es_sentence_count_mean":1.1176,
+    "lexical_diversity_mean":0.8786,
+    "bertscore_f1_mean":0.6971,
+    "semascore_mean":0.7778,
+    "comet_score_mean":null
+  }
+]

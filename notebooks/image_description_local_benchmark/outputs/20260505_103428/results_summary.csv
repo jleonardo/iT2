@@ -1,0 +1,4 @@
+length,samples,inference_seconds_mean,inference_seconds_median,description_es_word_count_mean,description_es_word_count_median,description_es_sentence_count_mean,lexical_diversity_mean,bertscore_f1_mean,semascore_mean,comet_score_mean
+long,17,36.9643,27.2519,42.4118,43.0,2.5882,0.7747,0.6979,0.7965,
+normal,17,43.8337,31.4335,43.4118,44.0,2.7059,0.7885,0.6966,0.7983,
+short,17,56.2841,34.3888,36.9412,39.0,2.2353,0.8013,0.7007,0.7985,
