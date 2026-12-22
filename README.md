@@ -59,20 +59,20 @@ models/              # checkpoints locales (no incluido en git)
 ## 4. Instalacion
 
 ```bash
-python3.11 -m venv ven
-source ven/bin/activate
+python3.11 -m venv .venv
+source .venv/bin/activate
 pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-Si ya tenias `ven` con otra version de Python (por ejemplo 3.13), recrealo con 3.11 para evitar conflictos de dependencias.
+Si ya tenias `.venv` con otra version de Python (por ejemplo 3.13), recrealo con 3.11 para evitar conflictos de dependencias.
 
 ## 5. Descarga y conversion de modelos (paso online inicial)
 
 Este paso se hace una sola vez. Luego puedes trabajar offline.
 
 ```bash
-source ven/bin/activate
+source .venv/bin/activate
 python scripts/prepare_models.py --models-dir models
 ```
 
@@ -98,7 +98,7 @@ python scripts/prepare_models.py --models-dir models --skip-convert
 ## 6. Ejecucion local (offline)
 
 ```bash
-source ven/bin/activate
+source .venv/bin/activate
 python main.py
 ```
 
